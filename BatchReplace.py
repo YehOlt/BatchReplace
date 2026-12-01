@@ -7,7 +7,7 @@
 """
 
 # 版本信息（统一在此维护）
-VERSION = "2.0.1"
+VERSION = "2.0.2"
 
 # 打包完整性自检清单（`--selfcheck` 用）：exe 启动前逐个 import，漏带即报。
 # 清单必须覆盖源码里出现过的全部顶层 import 名——自检脚本
@@ -30,27 +30,20 @@ SELFCHECK_IMPORTS = (
 # exist"。图标必须与解释器同寿，故一律登记在此，不随实例走。
 _CHECK_ICON_KEEPALIVE = []
 
-# 发布页地址（「关于」里的入口）。公开仓库的发行页，换仓库只改这一处。
+# 发布页地址（更新回退入口）。公开仓库的发行页，换仓库只改这一处。
 RELEASE_PAGE_URL = "https://github.com/YehOlt/BatchReplace/releases"
 
 # 更新检查入口：只维护上面那一个发布页地址，API / raw 全部从它推导。
 # 清单放在仓库根目录 update.json：主路走 API contents（国内可达），raw 做备胎；
 # 再降级 releases/latest、tags。不挂独立分支/标签，仓库的分支与标签页只留版本本身。
 _REPO_ROOT = RELEASE_PAGE_URL.rsplit("/releases", 1)[0]
+README_URL = _REPO_ROOT + "/blob/main/README.md"
 _API_ROOT = _REPO_ROOT.replace("github.com/", "api.github.com/repos/")
 UPDATE_API = _API_ROOT + "/releases/latest"
 TAGS_API = _API_ROOT + "/tags"
 UPDATE_MANIFEST = _REPO_ROOT.replace(
     "github.com/", "raw.githubusercontent.com/") + "/refs/heads/main/update.json"
 MANIFEST_API = _API_ROOT + "/contents/update.json?ref=main"
-
-# 项目起始年份（「关于」页的年份区间左端，右端取运行当年）。
-START_YEAR = 2026
-
-# 作者与联系方式（「关于」里显示）。集中在此，理由同 RELEASE_PAGE_URL。
-AUTHOR_NAME = "YehOlt"
-CONTACT_QQ = "16140220"
-CONTACT_EMAIL = "yelintaoooo@outlook.com"
 
 # 内容替换模式受理的扩展名，与 _engine_for 的分支一一对应（新增格式两处同改）。
 SUPPORTED_EXTS = (".docx", ".xlsx", ".txt")
@@ -160,6 +153,7 @@ TEXTS = {
     "find": {"zh": "查找", "en": "Find"},
     "select_all": {"zh": "全选", "en": "Select All"},
     "deselect_all": {"zh": "全不选", "en": "Deselect All"},
+    "deselect_conflicts": {"zh": "取消所有冲突行", "en": "Uncheck all conflicts"},
     "expand_all": {"zh": "全部展开", "en": "Expand All"},
     "collapse_all": {"zh": "全部折叠", "en": "Collapse All"},
     "cancel": {"zh": "取消", "en": "Cancel"},
@@ -224,21 +218,21 @@ TEXTS = {
     # 关于窗口
     "about_title": {"zh": "关于", "en": "About"},
     "about_app": {"zh": "批量替换工具 v{ver}", "en": "BatchReplace v{ver}"},
-    "about_years": {"zh": "{start} - {end} {name}", "en": "{start} - {end} {name}"},
     "about_free": {"zh": "本程序永久免费。", "en": "This program is free forever."},
-    "about_note": {"zh": "如有任何建议或发现 Bug，欢迎随时联系我。",
-                   "en": "Suggestions and bug reports are always welcome."},
     "about_no_warranty": {"zh": "本程序不作任何担保。详情见 MIT 许可协议。",
                           "en": "This program comes with absolutely no warranty. "
                                 "See the MIT License (MIT) for details."},
-    "about_release": {"zh": "发布页", "en": "Releases"},
+    "about_readme": {"zh": "使用说明", "en": "Readme"},
     "check_update": {"zh": "检查更新", "en": "Check for Updates"},
     "t_update_found": {"zh": "发现新版本", "en": "New Version Available"},
     "lg_update_found": {"zh": "发现新版本 {new}，当前版本 {cur}",
                         "en": "New version {new} found (current: {cur})"},
     "lg_update_none": {"zh": "未发现新版本，当前版本 {cur}",
                        "en": "No new version found (current: {cur})"},
-    "lg_update_fail": {"zh": "检查更新失败：{e}", "en": "Update check failed: {e}"},
+    "lg_update_checking": {"zh": "检查更新：正在获取版本清单… {url}",
+                           "en": "Checking for updates: fetching manifest… {url}"},
+    "lg_update_fail": {"zh": "检查更新失败：{e}｜主清单：{api}｜备用：{raw}",
+                       "en": "Update check failed: {e} | primary: {api} | fallback: {raw}"},
     "m_update_found_short": {"zh": "发现新版本 {new}，当前版本 {cur}。",
                              "en": "New version {new} available (current: {cur})."},
     "l_update_choose": {"zh": "\n请选择处理方式：", "en": "\nChoose an action:"},
@@ -250,19 +244,22 @@ TEXTS = {
     "lg_update_skip": {"zh": "选择暂不更新：{new}", "en": "Chose skip: {new}"},
     "lg_update_progress": {"zh": "下载中：{done} / {total} 字节",
                            "en": "Downloading: {done} / {total} bytes"},
-    "lg_update_dl_fail": {"zh": "下载或校验失败：{e}", "en": "Download or verification failed: {e}"},
+    "lg_update_dl_fail": {"zh": "下载或校验失败：{e}｜下载地址：{url}",
+                          "en": "Download or verification failed: {e} | download: {url}"},
+    "lg_update_launch_fail": {"zh": "新版启动失败：{e}｜文件：{path}",
+                              "en": "Update failed to launch: {e} | file: {path}"},
     "lg_update_verified": {"zh": "下载完成并通过 SHA-256 校验：{path}",
                            "en": "Downloaded and SHA-256 verified: {path}"},
     "t_update_dl_fail": {"zh": "更新失败", "en": "Update failed"},
     "m_update_dl_fail": {"zh": "下载或校验失败：{e}", "en": "Download or verification failed: {e}"},
     "m_update_launch_fail": {"zh": "新版已下载并校验，但启动失败：{e}\n文件：{path}",
                              "en": "Update verified but failed to launch: {e}\nFile: {path}"},
+    "lg_update_done": {"zh": "已启动新版本 {new}；旧版退出。", "en": "Launched version {new}; old version exits."},
     "t_update_done": {"zh": "更新完成", "en": "Update complete"},
     "m_update_done": {"zh": "新版 {new} 已下载并启动。\n\n新版文件已保存到同一目录，旧版文件保留不变。\n本窗口随后关闭，由新版接管。",
                       "en": "Version {new} has been downloaded and launched.\n\nThe new exe is in the same folder; the old file is kept.\nThis window will close and hand over to the new version."},
     "m_theme_close_preview": {"zh": "请先关闭替换预览窗口，再切换主题。",
                               "en": "Close the preview window before switching themes."},
-    "contact": {"zh": "QQ: {qq}  |  Email: {email}", "en": "QQ: {qq}  |  Email: {email}"},
     # 语言切换按钮：中文态显示 English（提示切到英文），英文态显示 中文
     "lang_to_en": {"zh": "English", "en": "English"},
     "lang_to_zh": {"zh": "中文", "en": "中文"},
@@ -503,6 +500,16 @@ TEXTS = {
     "e_openpyxl_missing": {"zh": "未安装 openpyxl 库", "en": "openpyxl is not installed"},
     "e_unsupported_type": {"zh": "不支持的文件类型: {ext}", "en": "Unsupported file type: {ext}"},
     "e_search_failed": {"zh": "搜索失败 {name}: {e}", "en": "Search failed for {name}: {e}"},
+    # 执行失败的具体原因 + 处理建议（只映射能确定的常见系统错误，其余原样显示）
+    "err_locked": {"zh": "文件被占用（如 Word / Excel 仍打开），请先关闭后再试",
+                   "en": "File is locked (e.g. still open in Word / Excel); close it and retry"},
+    "err_permission": {"zh": "没有写入权限，请检查文件夹权限或换一个备份路径",
+                       "en": "No write permission; check folder permissions or choose another backup path"},
+    "err_no_space": {"zh": "磁盘空间不足，请清理磁盘后重试",
+                     "en": "Not enough disk space; free some space and retry"},
+    "err_not_found": {"zh": "路径不存在，请检查文件是否已被移动或删除",
+                      "en": "Path not found; check whether the file was moved or deleted"},
+    "err_raw": {"zh": "原始错误：{raw}", "en": "Original error: {raw}"},
     "e_para_out_of_range": {"zh": "段落索引 {i} 超出范围（共{n}段）",
                             "en": "paragraph index {i} is out of range ({n} paragraphs)"},
     "e_table_coord": {"zh": "表格坐标({r}, {c}) 超出范围",
@@ -724,6 +731,31 @@ def T(key, **kw):
     entry = TEXTS.get(key, {})
     s = entry.get(CURRENT_LANG) or entry.get("zh") or key
     return s.format(**kw) if kw else s
+
+
+def explain_error(e):
+    """把常见系统错误翻译成「原因 + 怎么处理」，其余异常原样显示。
+
+    只映射能确定的错误码：Windows 只报告"共享冲突"，无法确定是哪个程序
+    占着文件，所以措辞用"被占用（如 Word/Excel 仍打开）"而非写死某个软件。
+    纯函数，不碰界面。
+    """
+    # 备份等环节会把底层 OSError 包成新异常再抛，错误码在 __cause__ 上。
+    src = e
+    while getattr(src, "__cause__", None) is not None:
+        src = src.__cause__
+    code = getattr(src, "winerror", None)
+    errno = getattr(src, "errno", None)
+    key = None
+    if code == 32 or errno == 13:                     # 共享冲突 / 权限不足
+        key = "err_locked" if code == 32 else "err_permission"
+    elif code == 112 or errno == 28:                  # 磁盘满
+        key = "err_no_space"
+    elif code in (2, 3) or errno == 2:                # 文件/路径不存在
+        key = "err_not_found"
+    if key is None:
+        return str(e)
+    return f"{T(key)}（{T('err_raw', raw=e)}）"
 
 # 时间戳写出格式（查找历史、替换规则共用）。把单元格日期读回来另有容错格式
 # 列表（见 restore_cell_value），两者不是一回事，不要合并。
@@ -1225,6 +1257,31 @@ def detect_condition_conflicts(matches):
         _, overlaps = plan_span_replacements(group)
         conflicts.extend(overlaps)
     return conflicts
+
+
+def conflicting_match_indices(matches):
+    """返回互相重叠的命中在 matches 列表中的下标（冲突双方都算）。
+
+    与 detect_condition_conflicts 共用同一套区间判定，保证「取消这些行」
+    和「闸门判定为冲突」结论一致：取消后不会再有残留冲突。只做只读计算，
+    不修改任何命中，也不替用户决定保留哪一条。
+    """
+    if len({m.get("cond_idx", 0) for m in matches}) < 2:
+        return set()
+    by_container = {}
+    for idx, m in enumerate(matches):
+        for key, start, end in _hit_spans(m):
+            by_container.setdefault(key, []).append({
+                "start": start, "end": end, "idx": idx,
+                "cond_idx": m.get("cond_idx", 0),
+            })
+    result = set()
+    for group in by_container.values():
+        _, overlaps = plan_span_replacements(group)
+        for hit, rival in overlaps:
+            result.add(hit["idx"])
+            result.add(rival["idx"])
+    return result
 
 
 def apply_filename_conditions(name, conditions, case_sensitive):
@@ -2251,7 +2308,9 @@ def create_backup(file_path, backup_folder):
     try:
         shutil.copy2(file_path, target)
     except Exception as e:
-        raise Exception(T("e_backup_create", e=str(e)))
+        # 保留原始异常链：展示层要靠底层错误码区分占用/权限/磁盘满，
+        # 只把 str(e) 拼进文案会把错误码丢掉，提示又变回笼统的"失败"。
+        raise Exception(T("e_backup_create", e=str(e))) from e
     return target
 
 
@@ -2673,7 +2732,7 @@ def launch_verified_exe(path):
 
 def run_one_click_update(manifest_url=None, log=print, dry_run=False, current=VERSION):
     """一键更新：清单校验 → 版本比较 → 下载校验 → （非 dry_run）启动新版。"""
-    log("检查更新：正在获取版本清单…")
+    log(T("lg_update_checking", url=MANIFEST_API))
     m, err = fetch_update_manifest(manifest_url)
     if err:
         return "失败：%s" % err
@@ -3776,6 +3835,10 @@ class BatchReplaceApp:
             elif kind == "accent":
                 bg = self.ACCENT_HOVER if cv._br_hover else self.ACCENT
                 fg, bd = self.ACCENT_FG, bg
+            elif kind == "danger":
+                # 红底白字：冲突阻断时用醒目色把「解决按钮」从一片灰按钮里拉出来
+                bg = self.CLOSE_HOVER if cv._br_hover else self.DANGER_FG
+                fg, bd = self.ACCENT_FG, bg
             else:
                 bg = self.BTN_HOVER_BG if cv._br_hover else self.BTN_BG
                 fg = self.TXT
@@ -3835,6 +3898,9 @@ class BatchReplaceApp:
 
     def _make_accent_button(self, parent, text, command):
         return self._round_button(parent, text, command, kind="accent", bold=True)
+
+    def _make_danger_button(self, parent, text, command):
+        return self._round_button(parent, text, command, kind="danger", bold=True)
 
     def _set_primary_state(self, state):
         """切换主操作按钮状态；禁用时整颗变灰，避免"看起来仍可按"。"""
@@ -3986,14 +4052,22 @@ class BatchReplaceApp:
             bar, f"\u25b6  {self._t('start_search')}", self.start_search)
         self.replace_btn.pack(side="left", padx=2, pady=4)
         self._reg_i18n(self.replace_btn, "start_search", prefix="\u25b6  ")
-        # 语言按钮与关于入口都排右上角：工具栏左侧只留文件操作与主操作，
-        # 右侧放全局入口。关于是低频入口，用圆形「!」钮而非文字按钮。
+        # 全局入口统一排右上角：工具栏左侧只留文件操作与主操作。
+        # 关于是低频入口，用圆形「!」钮；更新与使用说明紧挨其左。
         self.lang_btn = self._make_outline_button(
             bar, self._t("lang_to_en" if self.lang == "zh" else "lang_to_zh"),
             self.switch_lang)
         self.lang_btn.pack(side="right", padx=2, pady=5)
         self._make_theme_badge(bar)
         self._make_about_badge(bar)
+        btn = self._make_outline_button(
+            bar, self._t("about_readme"), lambda: self._open_url(README_URL))
+        btn.pack(side="right", padx=2, pady=5)
+        self._reg_i18n(btn, "about_readme")
+        btn = self._make_outline_button(
+            bar, self._t("check_update"), lambda: self.check_for_update(self.root))
+        btn.pack(side="right", padx=2, pady=5)
+        self._reg_i18n(btn, "check_update")
         tk.Frame(self.root, bg=self.LINE, height=1).pack(fill="x", side="top")
 
     def _build_path_bar(self):
@@ -5618,7 +5692,8 @@ class BatchReplaceApp:
                         raw.append({"file_path": file_path, "file_name": name,
                                     "matches": matches, "conflicts": file_conflicts})
             except Exception as e:
-                errors.append(self._t("e_search_failed", name=name, e=str(e)))
+                errors.append(self._t("e_search_failed", name=name,
+                                      e=explain_error(e)))
 
         self._ui(self._set_search_progress, None, total_files, "")
         self._ui(self._finish_search, raw, counts, total, errors,
@@ -5699,8 +5774,9 @@ class BatchReplaceApp:
         if event.widget is not getattr(self, "preview_window", None):
             return          # <Destroy> 会从子控件一路冒泡上来，只认最外层那一次
         for name in ("preview_window", "preview_hint_bar", "preview_exec_btn",
-                     "checked_count_label", "conflict_label", "preview_hint_label",
-                     "preview_tree", "_ctx_overlays", "_ctx_text", "_ctx_pool"):
+                     "conflict_fix_btn", "checked_count_label", "conflict_label",
+                     "preview_hint_label", "preview_tree", "_ctx_overlays",
+                     "_ctx_text", "_ctx_pool"):
             setattr(self, name, None)
 
     def create_preview_window(self, conditions, total_match_count, is_filename):
@@ -5766,6 +5842,12 @@ class BatchReplaceApp:
                                                preview_window.destroy)
         cancel_btn.pack(side="right", padx=(2, 8), pady=5)
         self._reg_i18n(cancel_btn, "cancel")
+        # 冲突解决按钮：紧贴「替换」左侧、默认不显示，只在检测到重叠时才
+        # pack 出来（见 _refresh_conflict_gate）。与闸门共用 selected_conflicts
+        # 判定，显示与否和按钮禁用状态不会各说各话。
+        self.conflict_fix_btn = self._make_danger_button(
+            bar, self._t("deselect_conflicts"), self.deselect_conflict_rows)
+        self._reg_i18n(self.conflict_fix_btn, "deselect_conflicts")
         # 留引用：有重叠命中时这颗按钮要按死（见 _refresh_conflict_gate）
         self.preview_exec_btn = self._make_accent_button(
             bar, f"\u25b6  {self._t('preview_exec')}",
@@ -6473,9 +6555,10 @@ class BatchReplaceApp:
         return notes
 
     def _refresh_conflict_gate(self):
-        """有重叠命中就把「替换勾选项」按死，并在状态栏说明原因（不自动裁决、不部分执行）。"""
+        """有重叠命中就把「替换」按死、亮出解决按钮；无冲突则隐藏（不自动裁决）。"""
         label = getattr(self, "conflict_label", None)
         btn = getattr(self, "preview_exec_btn", None)
+        fix = getattr(self, "conflict_fix_btn", None)
         if label is None or btn is None:
             return
         try:
@@ -6486,11 +6569,24 @@ class BatchReplaceApp:
         conflicts = self.selected_conflicts()
         if conflicts:
             label.config(text=self._t("conflict_gate", n=len(conflicts)), fg=self.DANGER_FG)
-            btn.config(state="disabled")
-            btn.configure(bg=self.ACCENT_OFF_BG, fg=self.ACCENT_OFF_FG)
+            # 替换按钮是自绘 Canvas，用 _set_button_enabled 切禁用态；
+            # 直接 config(state=...) 会抛 TclError 把后面的解决按钮显示也打断。
+            self._set_button_enabled(btn, False)
+            if fix is not None:
+                try:
+                    if not fix.winfo_ismapped():
+                        fix.pack(side="right", padx=(2, 6), pady=4)
+                except tk.TclError:
+                    pass
         else:
             label.config(text="", fg=self.DANGER_FG)
-            btn.config(state="normal")
+            self._set_button_enabled(btn, True)
+            if fix is not None:
+                try:
+                    if fix.winfo_ismapped():
+                        fix.pack_forget()
+                except tk.TclError:
+                    pass
 
     # ====================== 批量操作 ======================
     def select_all_rows(self):
@@ -6506,6 +6602,32 @@ class BatchReplaceApp:
             fd["checked"].set(False)
             for md in fd.get("match_data", []):
                 md["checked"].set(False)
+        self._sync_all_check_states()
+        self.update_checked_count()
+
+    def deselect_conflict_rows(self):
+        """把互相重叠的命中行统一取消勾选：冲突双方都清掉，不替用户选留哪条。
+
+        只改预览的勾选状态，不碰替换引擎；取消后闸门会自动重算放行。
+        链式没有行级勾选，不在此处理（链式本就不存在跨条件重叠）。
+        """
+        if self.is_chain_mode:
+            return
+        for fd in self.preview_data:
+            mds = fd.get("match_data", [])
+            if not mds:
+                continue
+            if fd["matches"][0].get("type") == "filename":
+                # 文件名模式一个文件只有一行 old→new，冲突记在文件行上：
+                # 整行取消即可放行（与 selected_conflicts 的判定口径一致）。
+                if fd["checked"].get() and (fd.get("conflicts") or []):
+                    fd["checked"].set(False)
+                continue
+            checked = [(i, md) for i, md in enumerate(mds) if md["checked"].get()]
+            hits = [md["match"] for _, md in checked]
+            for pos in conflicting_match_indices(hits):
+                checked[pos][1]["checked"].set(False)
+            fd["checked"].set(all(md["checked"].get() for md in mds))
         self._sync_all_check_states()
         self.update_checked_count()
 
@@ -6651,11 +6773,12 @@ class BatchReplaceApp:
             except Exception as e:
                 # 备份建不出来就中止，不能"只打一行警告然后无备份替换"。
                 # 本工具的安全立场是强制备份，做不到备份就不该动用户的文件。
+                detail = explain_error(e)
                 messagebox.showerror(
                     self._t("t_backup_failed"),
-                    self._t("m_backup_failed", e=str(e)),
+                    self._t("m_backup_failed", e=detail),
                     parent=preview_window)
-                self.log(self._t("lg_backup_failed", e=str(e)))
+                self.log(self._t("lg_backup_failed", e=detail))
                 return
 
         # 二次确认必须覆盖所有不可逆操作：只给内容替换加确认框是不够的，
@@ -6723,7 +6846,7 @@ class BatchReplaceApp:
                     # 主列表跟着换行（新文件名 / 新状态），见 _rename_file_row
                     self._rename_file_row(file_path, new_path)
                 except Exception as e:
-                    self.log(f"Error: {file_path} - {e}")
+                    self.log(f"Error: {file_path} - {explain_error(e)}")
                     error_count += 1
             self.log(self._t("lg_fname_done", ok=success_count, fail=error_count))
 
@@ -6838,7 +6961,7 @@ class BatchReplaceApp:
                 if backup_target:
                     manifest_files.append((file_path, backup_target))
             except Exception as e:
-                self._ui(self.log, self._t("lg_fail_one", e=str(e)))
+                self._ui(self.log, self._t("lg_fail_one", e=explain_error(e)))
                 fail += 1
 
         self._replace_batch_epilogue(success, fail, total_files, backup_folder,
@@ -6898,7 +7021,7 @@ class BatchReplaceApp:
                 if backup_target:
                     manifest_files.append((file_path, backup_target))
             except Exception as e:
-                self._ui(self.log, self._t("lg_fail_one", e=str(e)))
+                self._ui(self.log, self._t("lg_fail_one", e=explain_error(e)))
                 fail += 1
 
         self._replace_batch_epilogue(success, fail, total_files, backup_folder,
@@ -7389,6 +7512,7 @@ class BatchReplaceApp:
         启动时也得让用户知道有新版并选择怎么处理。
         """
         parent = parent or self.root
+        self.log(self._t("lg_update_checking", url=MANIFEST_API), quiet=silent)
         box = queue.Queue()
 
         def worker():
@@ -7403,7 +7527,7 @@ class BatchReplaceApp:
                 self.root.after(100, poll)
                 return
             if err:
-                self.log(self._t("lg_update_fail", e=err), quiet=silent)
+                self.log(self._t("lg_update_fail", e=err, api=MANIFEST_API, raw=UPDATE_MANIFEST), quiet=silent)
                 return
             latest = manifest["version"]
             if compare_versions(latest, VERSION) <= 0:
@@ -7437,7 +7561,7 @@ class BatchReplaceApp:
                 self.root.after(100, poll)
                 return
             if err:
-                self.log(self._t("lg_update_dl_fail", e=err))
+                self.log(self._t("lg_update_dl_fail", e=err, url=manifest.get("url", "")))
                 messagebox.showerror(
                     self._t("t_update_dl_fail"),
                     self._t("m_update_dl_fail", e=err), parent=parent)
@@ -7445,13 +7569,12 @@ class BatchReplaceApp:
             self.log(self._t("lg_update_verified", path=path))
             ok, err = launch_verified_exe(path)
             if not ok:
+                self.log(self._t("lg_update_launch_fail", e=err, path=path))
                 messagebox.showerror(
                     self._t("t_update_dl_fail"),
                     self._t("m_update_launch_fail", e=err, path=path), parent=parent)
                 return
-            messagebox.showinfo(
-                self._t("t_update_done"),
-                self._t("m_update_done", new=latest), parent=parent)
+            self.log(self._t("lg_update_done", new=latest))
             # 新版已经起来，旧版自己退场：两个窗口并排摆着用户分不清哪个在跑，
             # 旧版留在后台还会继续读写同一份配置。
             self.on_closing()
@@ -7460,7 +7583,7 @@ class BatchReplaceApp:
 
 
     def show_about(self):
-        """关于窗：单页，外链走底部按钮跳转。"""
+        """关于窗：单页介绍。"""
         dlg = tk.Toplevel(self.root)
         dlg.title(self._t("about_title"))
         dlg.transient(self.root)
@@ -7468,32 +7591,13 @@ class BatchReplaceApp:
         self._safe_grab(dlg)
         dlg.configure(bg=self.BG)
 
-        btns = tk.Frame(dlg, bg=self.BG)
-        btns.pack(fill="x", side="bottom", padx=14, pady=(4, 12))
-        btn = self._make_outline_button(
-            btns, self._t("about_release"), lambda: self._open_url(RELEASE_PAGE_URL))
-        btn.pack(side="left", padx=3)
-        self._reg_i18n(btn, "about_release")
-        btn = self._make_outline_button(
-            btns, self._t("check_update"), lambda: self.check_for_update(dlg))
-        btn.pack(side="left", padx=3)
-        self._reg_i18n(btn, "check_update")
-
         page = tk.Frame(dlg, bg=self.BG)
-        page.pack(fill="both", expand=True, padx=16, pady=(6, 4))
+        page.pack(fill="both", expand=True, padx=16, pady=(6, 12))
 
         tk.Label(page, text=self._t("about_app", ver=VERSION), bg=self.BG,
                  fg=self.TXT, font=self._title_font()).pack(pady=(10, 0))
-        tk.Label(page, text=self._t("about_years", start=START_YEAR,
-                                    end=datetime.now().year,
-                                    name=AUTHOR_NAME),
-                 bg=self.BG, fg=self.TXT_DIM).pack(pady=(6, 0))
-        tk.Label(page, text=self._t("contact", qq=CONTACT_QQ, email=CONTACT_EMAIL),
-                 bg=self.BG, fg=self.TXT_DIM).pack(pady=(4, 0))
         tk.Label(page, text=self._t("about_free"), bg=self.BG,
                  fg=self.TXT).pack(pady=(10, 0))
-        tk.Label(page, text=self._t("about_note"), bg=self.BG,
-                 fg=self.TXT_DIM, wraplength=400, justify="center").pack(pady=(8, 0))
         tk.Label(page, text=self._t("about_no_warranty"), bg=self.BG,
                  fg=self.TXT_DIM, wraplength=400, justify="center").pack(pady=(8, 0))
 

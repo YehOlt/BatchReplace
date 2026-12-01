@@ -2476,23 +2476,84 @@ def test_refresh_conflict_gate_disables_and_restores_exec_button(tk_root, tmp_pa
 
     class _Button:
         def __init__(self):
-            self.state, self.bg, self.fg = "normal", None, None
+            self._br_enabled = True
 
-        def config(self, **kw):
-            self.state = kw.get("state", self.state)
-
-        def configure(self, **kw):
-            self.bg, self.fg = kw.get("bg", self.bg), kw.get("fg", self.fg)
+        def _br_repaint(self):
+            pass
 
     app.conflict_label, app.preview_exec_btn = _Label(), _Button()
     app._refresh_conflict_gate()
-    assert app.preview_exec_btn.state == "disabled"
+    assert app.preview_exec_btn._br_enabled is False
     assert "重叠" in app.conflict_label.text
 
     app.preview_data[0]["match_data"][1]["checked"].set(False)
     app._refresh_conflict_gate()
-    assert app.preview_exec_btn.state == "normal"
+    assert app.preview_exec_btn._br_enabled is True
     assert app.conflict_label.text == ""
+
+
+def test_conflict_fix_button_shows_only_when_conflicts(tk_root, tmp_path):
+    """解决按钮按需出现：有冲突时 pack 出来，冲突消失后收回，与闸门同判定。"""
+    app = _make_replace_app(tk_root, tmp_path)
+    app.preview_data = _conflicting_preview_data(tmp_path / "a.docx")
+
+    class _Label:
+        def winfo_exists(self):
+            return True
+
+        def config(self, **kw):
+            pass
+
+    class _GateBtn:
+        def __init__(self):
+            self._br_enabled = True
+
+        def _br_repaint(self):
+            pass
+
+    class _FixBtn:
+        """记录 pack / pack_forget 调用，模拟 Tk 的 mapped 状态。"""
+
+        def __init__(self):
+            self.mapped = False
+            self.pack_side = None
+
+        def winfo_ismapped(self):
+            return self.mapped
+
+        def pack(self, **kw):
+            self.mapped = True
+            self.pack_side = kw.get("side")
+
+        def pack_forget(self):
+            self.mapped = False
+
+    app.conflict_label, app.preview_exec_btn = _Label(), _GateBtn()
+    app.conflict_fix_btn = _FixBtn()
+
+    app._refresh_conflict_gate()
+    assert app.conflict_fix_btn.mapped, "有冲突时解决按钮要出现"
+    assert app.conflict_fix_btn.pack_side == "right", "按钮应紧挨替换按钮靠右排"
+
+    # 再刷一次不应重复 pack（幂等）
+    app._refresh_conflict_gate()
+    assert app.conflict_fix_btn.mapped
+
+    app.preview_data[0]["match_data"][1]["checked"].set(False)
+    app._refresh_conflict_gate()
+    assert not app.conflict_fix_btn.mapped, "冲突清除后解决按钮要收起"
+
+
+def test_conflict_fix_button_absent_is_safe(tk_root, tmp_path):
+    """没有解决按钮引用时（如旧窗口）闸门刷新不能崩。"""
+    app = _make_replace_app(tk_root, tmp_path)
+    app.preview_data = _conflicting_preview_data(tmp_path / "a.docx")
+    app.conflict_label = type("L", (), {"winfo_exists": lambda s: True,
+                                        "config": lambda s, **k: None})()
+    app.preview_exec_btn = type("B", (), {"_br_enabled": True,
+                                          "_br_repaint": lambda s: None})()
+    assert not hasattr(app, "conflict_fix_btn")
+    app._refresh_conflict_gate()  # 不抛异常即通过
 
 
 def test_execute_replace_aborts_whole_batch_on_conflict(tk_root, tmp_path, monkeypatch):
@@ -2671,6 +2732,103 @@ def test_release_page_url_is_single_source_of_truth():
         "https://raw.githubusercontent.com/YehOlt/BatchReplace/refs/heads/main/update.json"
     assert core.MANIFEST_API == \
         "https://api.github.com/repos/YehOlt/BatchReplace/contents/update.json?ref=main"
+
+
+def test_global_entries_are_grouped_left_of_about():
+    """右包顺序决定视觉左到右：检查更新、使用说明、关于。"""
+    src = UI_SOURCE.read_text(encoding="utf-8")
+    toolbar = src.split("def _build_toolbar", 1)[1].split("def _build_path_bar", 1)[0]
+    about_at = toolbar.index("_make_about_badge(bar)")
+    page_at = toolbar.index('self._t("about_readme")')
+    update_at = toolbar.index('self._t("check_update")')
+    assert about_at < page_at < update_at
+    assert "check_for_update(self.root)" in toolbar
+
+
+def test_about_dialog_keeps_introduction_only():
+    """关于窗只留介绍，不再放联系方式与入口。"""
+    src = UI_SOURCE.read_text(encoding="utf-8")
+    about = src.split("def show_about", 1)[1].split("def _run_selfcheck", 1)[0]
+    for key in ("check_update", "about_readme", "contact", "about_note", "about_years"):
+        assert key not in about
+    for name in ("CONTACT_QQ", "CONTACT_EMAIL", "START_YEAR", "AUTHOR_NAME"):
+        assert name not in src
+
+
+def test_conflicting_match_indices_marks_both_sides():
+    """冲突项的双方下标都要返回，且与 detect_condition_conflicts 同一口径。"""
+    long_hit = {"type": "paragraph", "para_idx": 1, "start": 0, "end": 2,
+                "find_text": "ab", "cond_idx": 1}
+    short_hit = {"type": "paragraph", "para_idx": 1, "start": 0, "end": 1,
+                 "find_text": "a", "cond_idx": 2}
+    safe_hit = {"type": "paragraph", "para_idx": 1, "start": 5, "end": 6,
+                "find_text": "z", "cond_idx": 1}
+    assert core.conflicting_match_indices([long_hit, short_hit, safe_hit]) == {0, 1}
+    assert core.conflicting_match_indices([short_hit, safe_hit]) == set()
+
+
+def test_deselect_conflict_rows_clears_only_overlapping_rows(tk_root, tmp_path):
+    """一键取消冲突：冲突双方都清掉，无冲突行保留，文件行跟着变。"""
+    app = _make_replace_app(tk_root, tmp_path)
+    app.is_chain_mode = False
+    app.preview_tree = None
+    fd = _conflicting_preview_data(tmp_path / "a.docx")[0]
+    safe = dict(fd["matches"][0], start=8, end=10, cond_idx=1)
+    fd["matches"].append(safe)
+    fd["match_data"].append({"match": safe, "checked": tk.BooleanVar(value=True)})
+    app.preview_data = [fd]
+
+    app.deselect_conflict_rows()
+
+    checked = [md["checked"].get() for md in fd["match_data"]]
+    assert checked == [False, False, True], "只清冲突双方，安全行保留"
+    assert fd["checked"].get() is False, "还有子行没勾时文件行也不该保持勾选"
+    assert app.selected_conflicts() == [], "取消后闸门应放行"
+
+
+def test_deselect_conflict_rows_noop_in_chain_mode(tk_root, tmp_path):
+    """链式没有行级勾选，这个按钮点了也不能改任何东西。"""
+    app = _make_replace_app(tk_root, tmp_path)
+    app.is_chain_mode = True
+    fd = _conflicting_preview_data(tmp_path / "a.docx")[0]
+    app.preview_data = [fd]
+    app.deselect_conflict_rows()
+    assert all(md["checked"].get() for md in fd["match_data"])
+
+
+def test_explain_error_maps_common_win_errors():
+    """常见系统错误给出原因 + 建议；未知错误原样返回；措辞不写死软件名。"""
+    locked = OSError("x")
+    locked.winerror = 32
+    locked.errno = 13
+    text = core.explain_error(locked)
+    assert "占用" in text and "关闭" in text
+    assert "Word" in text and "Excel" in text  # 用「如」举例，不写死某程序
+
+    denied = OSError("x")
+    denied.errno = 13
+    assert "权限" in core.explain_error(denied)
+
+    full = OSError("x")
+    full.errno = 28
+    assert "磁盘" in core.explain_error(full)
+
+    missing = OSError("x")
+    missing.winerror = 2
+    assert "路径" in core.explain_error(missing)
+
+    plain = ValueError("普通错误")
+    assert core.explain_error(plain) == "普通错误"
+
+
+def test_explain_error_reads_cause_for_wrapped_errors():
+    """备份把 OSError 包成新异常时，错误码在 __cause__ 上仍要读得到。"""
+    inner = OSError("x")
+    inner.winerror = 32
+    inner.errno = 13
+    wrapped = Exception("创建备份失败: x")
+    wrapped.__cause__ = inner
+    assert "占用" in core.explain_error(wrapped)
 
 
 def test_open_url_opens_system_browser(monkeypatch):
