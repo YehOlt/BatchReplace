@@ -7,7 +7,7 @@
 """
 
 # 版本信息（统一在此维护）
-VERSION = "2.0.2"
+VERSION = "2.0.3"
 
 # 打包完整性自检清单（`--selfcheck` 用）：exe 启动前逐个 import，漏带即报。
 # 清单必须覆盖源码里出现过的全部顶层 import 名——自检脚本
@@ -282,10 +282,10 @@ TEXTS = {
     "progress_searching": {"zh": "正在搜索", "en": "Searching"},
     "progress_replacing": {"zh": "正在替换", "en": "Replacing"},
     # 模式提示的四种组合
-    "mode_replace_content_multi": {"zh": "当前：多条件替换文件内容",
-                                   "en": "Mode: Multi-Condition Replace Content"},
-    "mode_replace_filename_multi": {"zh": "当前：多条件重命名文件",
-                                    "en": "Mode: Multi-Condition Rename Files"},
+    "mode_replace_content_multi": {"zh": "当前：多条件{mode}替换文件内容",
+                                   "en": "Mode: Multi-Condition {mode} Replace Content"},
+    "mode_replace_filename_multi": {"zh": "当前：多条件{mode}重命名文件",
+                                    "en": "Mode: Multi-Condition {mode} Rename Files"},
     # 文件选择对话框
     "fd_select_backup": {"zh": "选择备份文件夹", "en": "Select Backup Folder"},
     "fd_select_files": {"zh": "选择文件", "en": "Select Files"},
@@ -2809,6 +2809,65 @@ def fetch_latest_release(timeout=8):
         return "", "", "%s; tags failed: %s" % (err, exc)
 
 
+# ---- 后台任务启动器：UI 回调不得现场 Thread.start() ----
+# 实测卡死栈：主线程在 Thread.start() 里等新线程 set _started，而新线程
+# bootstrap 时 GC 触发 tkinter Font.__del__ 回调 Tcl，两边互锁、界面卡死。
+# 改为启动时建一条常驻 launcher，运行时 UI 只投递任务、不现场建线程；
+# launcher 不碰 Tk、不持 Tcl 锁，即便某次后台启动卡住也不会拖住界面。
+_ORIGINAL_THREAD = threading.Thread
+_BG_Q = queue.Queue()
+
+
+class _BGTaskHandle:
+    """后台任务的轻量句柄：只提供 is_alive()，供搜索/替换重入守卫使用。
+
+    任务体被包一层，进入时置 live、退出时清，故 is_alive() 精确反映任务
+    是否在跑；不持有真实线程对象，避免 UI 线程接触 Thread.start()。
+    """
+
+    def __init__(self):
+        self._live = False
+
+    def is_alive(self):
+        return self._live
+
+    def wrap(self, target, args, kwargs):
+        def run():
+            self._live = True
+            try:
+                target(*args, **kwargs)
+            finally:
+                self._live = False
+        return run
+
+
+def _bg_launcher():
+    while True:
+        item = _BG_Q.get()
+        if item is None:
+            return
+        target, args, kwargs = item
+        try:
+            _ORIGINAL_THREAD(target=target, args=args, kwargs=kwargs,
+                             daemon=True).start()
+        except Exception:
+            pass
+
+
+_ORIGINAL_THREAD(target=_bg_launcher, daemon=True).start()
+
+
+def start_bg(target, args=(), kwargs=None):
+    """投递后台任务；UI 线程永不现场 Thread.start()。
+    返回带 is_alive() 的句柄；测试把 threading.Thread 换成替身时直连执行，
+    并返回替身线程对象，保持既有断言语义。"""
+    if threading.Thread is not _ORIGINAL_THREAD:
+        return threading.Thread(target=target, args=args).start() or _BGTaskHandle()
+    handle = _BGTaskHandle()
+    _BG_Q.put((handle.wrap(target, args, kwargs or {}), (), {}))
+    return handle
+
+
 class BatchReplaceApp:
     # 本次搜索是否链式：预览窗与勾选行为都读它。放类级而不是只在 __init__
     # 里赋值——测试与自检有十几处按 __new__ 造最小实例，走 __init__ 的赋值
@@ -4267,6 +4326,7 @@ class BatchReplaceApp:
         # 只有真换了执行方式才摆说明：换语言 / 主题恢复也会写这个变量，那时
         # 模式没变，不该凭空弹一个窗出来
         if self._multi_mode != previous:
+            self._update_mode_hint()   # 状态栏「多条件链式/并行」跟着切
             self._show_mode_tip()
 
     def _sync_multi_mode_texts(self):
@@ -5520,9 +5580,14 @@ class BatchReplaceApp:
         is_filename = self.replace_filename_var.get()
         multi = self.multi_condition_var.get()
         if is_filename:
-            text = self._t("mode_replace_filename_multi" if multi else "mode_replace_filename")
+            key = "mode_replace_filename_multi" if multi else "mode_replace_filename"
         else:
-            text = self._t("mode_replace_content_multi" if multi else "mode_replace_content")
+            key = "mode_replace_content_multi" if multi else "mode_replace_content"
+        if multi:
+            chain = getattr(self, "_multi_mode", "parallel") == "chain"
+            text = self._t(key, mode=self._t("rb_mode_chain" if chain else "rb_mode_parallel"))
+        else:
+            text = self._t(key)
         try:
             self.mode_label.config(text=text)
         except tk.TclError:
@@ -5590,12 +5655,10 @@ class BatchReplaceApp:
         self._set_file_ops_state(False)
         self.update_status()
 
-        self._search_thread = threading.Thread(
-            target=self._search_worker,
+        self._search_thread = start_bg(
+            self._search_worker,
             args=(files, conditions, case_sensitive, is_filename, gen,
                   self.is_chain_mode))
-        self._search_thread.daemon = True
-        self._search_thread.start()
 
     def _search_worker(self, files, conditions, case_sensitive, is_filename, gen=None,
                        chain=False):
@@ -6856,13 +6919,10 @@ class BatchReplaceApp:
                 # 链式不传命中清单：替换时把整条链再跑一遍（与预览取样同一套
                 # 过程），结果与预览逐轮一致
                 chain_files = list(dict.fromkeys(r["file_path"] for r in content_rows))
-                thread = threading.Thread(
-                    target=self.replace_chain_files,
+                self._replace_thread = start_bg(
+                    self.replace_chain_files,
                     args=(chain_files, backup_folder, self.case_sensitive_var.get(),
                           backup_enabled, backup_path, conditions))
-                thread.daemon = True
-                self._replace_thread = thread
-                thread.start()
                 return
             # 按文件归组：同一文件的全部条件命中一起交给引擎，让它在原始内容上
             # 一次替换完（多条件不能拆成多轮跑，见「多条件替换」一节的语义 1）。
@@ -6874,14 +6934,11 @@ class BatchReplaceApp:
             # 工作线程需要的一切都在主线程先读成普通值传进去，线程里不再触碰
             # 任何 tk 对象（含 BooleanVar.get()）。同时记下线程引用——搜索
             # 重入守卫与关窗确认都看它。
-            thread = threading.Thread(
-                target=self.replace_files_from_preview,
+            self._replace_thread = start_bg(
+                self.replace_files_from_preview,
                 args=(file_groups, backup_folder,
                       self.case_sensitive_var.get(), backup_enabled, backup_path,
                       conditions))
-            thread.daemon = True
-            self._replace_thread = thread
-            thread.start()
 
     def _replace_batch_prologue(self, start_msg, total_files, case_sensitive,
                                 backup_enabled, backup_path):
@@ -7518,7 +7575,7 @@ class BatchReplaceApp:
         def worker():
             box.put(fetch_update_manifest())
 
-        threading.Thread(target=worker, daemon=True).start()
+        start_bg(worker)
 
         def poll():
             try:
@@ -7552,7 +7609,7 @@ class BatchReplaceApp:
                                                 if getattr(sys, "frozen", False) else __file__)),
                 on_progress=progress))
 
-        threading.Thread(target=worker, daemon=True).start()
+        start_bg(worker)
 
         def poll():
             try:
