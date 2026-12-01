@@ -7,14 +7,14 @@
 """
 
 # 版本信息（统一在此维护）
-VERSION = "2.0.3"
+VERSION = "2.0.4"
 
 # 打包完整性自检清单（`--selfcheck` 用）：exe 启动前逐个 import，漏带即报。
 # 清单必须覆盖源码里出现过的全部顶层 import 名——自检脚本
 # （_docs/BatchReplace_selftest.py，经 exe --selftest 执行）会用 AST 比对，
 # 新增 import 而忘了更新这里，源码版自检直接失败，不会等到冻结版才炸。
-# encodings 两项不在源码 import 里，但 .txt 分支按编码读写文件时要用，
-# PyInstaller 不会主动打包非 ASCII 编码，一并列入。
+# encodings 编码模块不在源码 import 里，但 .txt 分支按编码名读写文件时要用，
+# 列入自检，确保冻结版带齐。
 SELFCHECK_IMPORTS = (
     "PIL.Image", "PIL.ImageDraw", "PIL.ImageTk",
     "base64", "ctypes", "datetime", "docx", "hashlib", "json", "openpyxl", "os", "pathlib",
@@ -56,7 +56,6 @@ TEXTS = {
     "add_folder": {"zh": "＋ 添加文件夹", "en": "+ Add Folder"},
     "remove": {"zh": "移除", "en": "Remove"},
     "clear": {"zh": "清空", "en": "Clear"},
-    "about": {"zh": "关于", "en": "About"},
     "start_search": {"zh": "开始搜索", "en": "Start Search"},
     "enable_backup": {"zh": "自动备份", "en": "Auto Backup"},
     "backup_path_label": {"zh": "备份路径", "en": "Backup Path"},
@@ -222,6 +221,9 @@ TEXTS = {
     "about_no_warranty": {"zh": "本程序不作任何担保。详情见 MIT 许可协议。",
                           "en": "This program comes with absolutely no warranty. "
                                 "See the MIT License (MIT) for details."},
+    "about_copyright": {"zh": "Copyright (c) 2026 YehOlt · MIT License",
+                        "en": "Copyright (c) 2026 YehOlt · MIT License"},
+    "about_source": {"zh": "源码与发布：{url}", "en": "Source & releases: {url}"},
     "about_readme": {"zh": "使用说明", "en": "Readme"},
     "check_update": {"zh": "检查更新", "en": "Check for Updates"},
     "t_update_found": {"zh": "发现新版本", "en": "New Version Available"},
@@ -255,9 +257,6 @@ TEXTS = {
     "m_update_launch_fail": {"zh": "新版已下载并校验，但启动失败：{e}\n文件：{path}",
                              "en": "Update verified but failed to launch: {e}\nFile: {path}"},
     "lg_update_done": {"zh": "已启动新版本 {new}；旧版退出。", "en": "Launched version {new}; old version exits."},
-    "t_update_done": {"zh": "更新完成", "en": "Update complete"},
-    "m_update_done": {"zh": "新版 {new} 已下载并启动。\n\n新版文件已保存到同一目录，旧版文件保留不变。\n本窗口随后关闭，由新版接管。",
-                      "en": "Version {new} has been downloaded and launched.\n\nThe new exe is in the same folder; the old file is kept.\nThis window will close and hand over to the new version."},
     "m_theme_close_preview": {"zh": "请先关闭替换预览窗口，再切换主题。",
                               "en": "Close the preview window before switching themes."},
     # 语言切换按钮：中文态显示 English（提示切到英文），英文态显示 中文
@@ -647,7 +646,6 @@ TEXTS = {
                     "en": "Rollback complete: {ok} succeeded, {fail} failed\n\n"
                           "The replaced files were snapshotted in the backup "
                           "folder's rollback_ subfolder"},
-    "rb_missing_now": {"zh": "原文件已不存在，跳过", "en": "Original file no longer exists; skipped"},
     "lg_manifest_problem": {"zh": "有 {n} 个备份夹的记录文件损坏，已跳过",
                             "en": "{n} backup folder(s) had unreadable records and were skipped"},
     "lg_jump_fallback": {"zh": "跳转失败，使用降级方案: {e}",
@@ -782,7 +780,6 @@ import subprocess
 import tempfile
 import urllib.error
 import urllib.request
-import encodings.idna  # HTTPS 的 set_tunnel 会 encode('idna')，不静态 import 冻结版会缺
 import zipfile
 
 # 冻结版自检脚本会反复建窗又立刻销毁，启动静默检查的 pending 回调会在窗销毁后触发。
@@ -985,27 +982,14 @@ except ImportError:
     pass
 
 
-CONFIG_FILE = os.path.join(os.path.expanduser("~"), ".batch_replace_config.json")
-HISTORY_FILE = os.path.join(os.path.expanduser("~"), ".batch_replace_history.json")
-# 规则目录不随界面语言变：磁盘上的固定数据位置，跟着语言切换等于让老用户
-# 切一次就"丢"掉已保存的规则；目录名用英文，避免英文界面下留中文目录。
-RULES_DIR = os.path.join(os.path.expanduser("~"), "Documents", "BatchReplace_Rules")
-DEFAULT_BACKUP_DIR = os.path.join(os.path.expanduser("~"), "Documents", "BatchReplace_Backups")
-# v2.0.0 之前的默认备份目录（中文名）。老配置里存着它，不迁移会被写回并锁死。
-LEGACY_DEFAULT_BACKUP_DIR = os.path.join(os.path.expanduser("~"), "Documents", "批量替换备份")
+# 磁盘上的固定数据位置，不随界面语言变；软件生成的配置、历史、规则、备份
+# 统一收在 Documents\BatchReplace 下，文件名与层级保持原样。
+DATA_ROOT = os.path.join(os.path.expanduser("~"), "Documents", "BatchReplace")
+CONFIG_FILE = os.path.join(DATA_ROOT, ".batch_replace_config.json")
+HISTORY_FILE = os.path.join(DATA_ROOT, ".batch_replace_history.json")
+RULES_DIR = os.path.join(DATA_ROOT, "BatchReplace_Rules")
+DEFAULT_BACKUP_DIR = os.path.join(DATA_ROOT, "BatchReplace_Backups")
 MAX_HISTORY = 10  # 最大历史记录数
-
-
-def migrate_backup_path(saved):
-    """把配置里遗留的旧默认备份目录换成新的默认目录。
-
-    只替换恰好等于旧默认值的路径；比较前 normpath + normcase——tkinter
-    目录框返回正斜杠路径，与源码的反斜杠路径对不上就会漏掉一半情况。
-    """
-    if os.path.normcase(os.path.normpath(saved)) == \
-            os.path.normcase(os.path.normpath(LEGACY_DEFAULT_BACKUP_DIR)):
-        return DEFAULT_BACKUP_DIR
-    return saved
 
 
 # =====================================================================
@@ -1232,26 +1216,29 @@ def _hit_spans(match):
     return [(key, s, e) for s, e in _chain_spans(match)]
 
 
-def detect_condition_conflicts(matches):
-    """检测跨条件重叠，返回 [(一条命中, 与它重叠的另一条), ...]。
+def _conflict_pairs(matches, with_index=False):
+    """按容器分组求跨条件重叠对；with_index 时每条命中附原始下标 idx。
 
-    与执行前那次判断共用 plan_span_replacements，保证「搜索时提示的」与
-    「按钮按死 / 点了也拦」是同一套结论。
+    搜索提示、执行闸门、取消冲突行三处共用同一份区间口径与判定结果，
+    避免一处改了口径另一处没跟上、给出互相矛盾的结论。
     """
     # 同一条件的命中按构造互不重叠（_find_occurrences 只产不重叠区间），
     # 单条件批次不可能有冲突——大 txt 上万条命中时省掉每次勾选都 O(n²)。
     if len({m.get("cond_idx", 0) for m in matches}) < 2:
         return []
     by_container = {}
-    for m in matches:
+    for idx, m in enumerate(matches):
         for key, start, end in _hit_spans(m):
-            by_container.setdefault(key, []).append({
+            hit = {
                 "start": start, "end": end,
                 "cond_idx": m.get("cond_idx", 0),
                 "find_text": m.get("find_text", ""),
                 "replace_text": m.get("replace_text", ""),
                 "location": m.get("location", ""),
-            })
+            }
+            if with_index:
+                hit["idx"] = idx
+            by_container.setdefault(key, []).append(hit)
     conflicts = []
     for group in by_container.values():
         _, overlaps = plan_span_replacements(group)
@@ -1259,28 +1246,22 @@ def detect_condition_conflicts(matches):
     return conflicts
 
 
+def detect_condition_conflicts(matches):
+    """检测跨条件重叠，返回 [(一条命中, 与它重叠的另一条), ...]。"""
+    return _conflict_pairs(matches)
+
+
 def conflicting_match_indices(matches):
     """返回互相重叠的命中在 matches 列表中的下标（冲突双方都算）。
 
-    与 detect_condition_conflicts 共用同一套区间判定，保证「取消这些行」
-    和「闸门判定为冲突」结论一致：取消后不会再有残留冲突。只做只读计算，
+    与 detect_condition_conflicts 共用同一套判定，保证「取消这些行」和
+    「闸门判定为冲突」结论一致：取消后不会再有残留冲突。只做只读计算，
     不修改任何命中，也不替用户决定保留哪一条。
     """
-    if len({m.get("cond_idx", 0) for m in matches}) < 2:
-        return set()
-    by_container = {}
-    for idx, m in enumerate(matches):
-        for key, start, end in _hit_spans(m):
-            by_container.setdefault(key, []).append({
-                "start": start, "end": end, "idx": idx,
-                "cond_idx": m.get("cond_idx", 0),
-            })
     result = set()
-    for group in by_container.values():
-        _, overlaps = plan_span_replacements(group)
-        for hit, rival in overlaps:
-            result.add(hit["idx"])
-            result.add(rival["idx"])
+    for hit, rival in _conflict_pairs(matches, with_index=True):
+        result.add(hit["idx"])
+        result.add(rival["idx"])
     return result
 
 
@@ -1660,6 +1641,11 @@ def _run_is_protected(run_el):
     return any(run_el.find(qn(tag)) is not None for tag in PROTECTED_RUN_TAGS)
 
 
+def _overlapping_runs(records, start, end):
+    """与区间 [start, end) 有交集的 run 记录；提取与替换共用同一判定。"""
+    return [r for r in records if not (r["end"] <= start or r["start"] >= end)]
+
+
 def _paragraph_run_records(para):
     """把段落拆成 run 记录：每个 run 的 w:t 元素及其在整段文本中的偏移区间。
 
@@ -2002,13 +1988,14 @@ def extract_word_matches(file_path, find_text, case_sensitive):
             # 自己的文本搜的，它数得到被跳过的那些，两边序号必须一致。
             occurrence += 1
             end = pos + len(target)
-            hit_runs = [r for r in records if not (r["end"] <= pos or r["start"] >= end)]
+            hit_runs = _overlapping_runs(records, pos, end)
             if any(r["protected"] for r in hit_runs):
                 skipped.append(T("ex_run_protected", loc=location))
             else:
-                first_run_idx = next(
-                    (i for i, r in enumerate(records, 1)
-                     if not (r["end"] <= pos or r["start"] >= end)), 0)
+                first_run_idx = 0
+                if hit_runs:
+                    first_run_idx = next(
+                        i for i, r in enumerate(records, 1) if r is hit_runs[0])
                 match = dict(idx)
                 match.update({
                     "type": kind,
@@ -2114,7 +2101,7 @@ def replace_word_multi(file_path, matches, case_sensitive):
             if start >= end or end > len(full):
                 skipped.append((location, T("sk_invalid_span")))
                 continue
-            hit_runs = [r for r in records if not (r["end"] <= start or r["start"] >= end)]
+            hit_runs = _overlapping_runs(records, start, end)
             if any(r["protected"] for r in hit_runs):
                 skipped.append((location, T("sk_run_protected")))
                 continue
@@ -2579,13 +2566,12 @@ class _ZScrollbar(tk.Canvas):
 
 # ---- 更新检查与一键升级（公开仓库预留路径）----
 def version_tuple(text):
-    """从 vX.Y.Z / 文件名里取三段数字，取不到按 (0, 0, 0) 处理。"""
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", str(text))
-    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
-
-
-def exe_version(path):
-    return version_tuple(os.path.basename(str(path)))
+    """解析 1~4 段版本号并补足到四段；识别不了按 (0, 0, 0, 0) 处理。"""
+    m = re.search(r"(\d+(?:\.\d+){2,3})", str(text))
+    if not m:
+        return (0, 0, 0, 0)
+    parts = tuple(int(x) for x in m.group(1).split("."))
+    return parts + (0,) * (4 - len(parts))
 
 
 def compare_versions(a, b):
@@ -2606,14 +2592,14 @@ def validate_update_manifest(m):
     """字段校验；非法抛 ValueError。"""
     if not isinstance(m, dict):
         raise ValueError("清单必须是 JSON 对象")
-    if version_tuple(m.get("version")) == (0, 0, 0):
+    if version_tuple(m.get("version")) == (0, 0, 0, 0):
         raise ValueError("清单 version 非法")
     exe = m.get("exe")
     if not isinstance(exe, str) or not exe.lower().endswith(".exe"):
         raise ValueError("清单 exe 必须以 .exe 结尾")
     if re.search(r"[\\/]", exe) or ".." in exe:
         raise ValueError("清单 exe 不得含路径分隔或 ..")
-    if not re.search(r"[_-]v?(\d+\.\d+\.\d+)", exe, re.I):
+    if not re.search(r"[_-]v?(\d+(?:\.\d+){2,3})", exe, re.I):
         raise ValueError("清单 exe 文件名必须含可解析版本号")
     sha = m.get("sha256")
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha):
@@ -2751,62 +2737,6 @@ def run_one_click_update(manifest_url=None, log=print, dry_run=False, current=VE
     if not ok:
         return "失败：新版已下载并校验，但启动失败：%s（文件：%s）" % (err, path)
     return "已启动新版本 %s；新版文件已下载到同一目录。" % latest
-
-
-def silent_update_target(tag, url, err, current=VERSION):
-    """静默落点：有新版返回发布页，其余返回空串（不弹窗、不打开）。"""
-    if err or not tag or compare_versions(tag, current) <= 0:
-        return ""
-    return url or RELEASE_PAGE_URL
-
-
-def fetch_latest_release(timeout=8):
-    """取最新版本号与链接，返回 (tag, url, err)。
-
-    优先读更新清单（API contents 主路、raw 备胎）；失败则降级
-    releases/latest，再读 tags，兼容只有 tag 的仓库。
-    """
-    for manifest in (MANIFEST_API, UPDATE_MANIFEST):
-        try:
-            payload = _github_get(manifest, timeout).decode("utf-8")
-            if manifest == MANIFEST_API:
-                envelope = json.loads(payload)
-                info = json.loads(base64.b64decode(envelope["content"]).decode("utf-8"))
-            else:
-                info = json.loads(payload)
-            tag = str((info or {}).get("version") or "").strip()
-            page = str((info or {}).get("page") or RELEASE_PAGE_URL).strip()
-            if tag and version_tuple(tag) != (0, 0, 0):
-                return tag, page, None
-        except (urllib.error.URLError, OSError, ValueError, KeyError,
-                AttributeError, TypeError):
-            continue
-    err = ""
-    try:
-        data = json.loads(_github_get(UPDATE_API, timeout).decode("utf-8"))
-        tag = str((data or {}).get("tag_name") or "").strip()
-        if tag and version_tuple(tag) != (0, 0, 0):
-            url = str((data or {}).get("html_url") or RELEASE_PAGE_URL).strip()
-            return tag, url, None
-        err = "release page returned no version"
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            err = "no published release"
-        else:
-            return "", "", str(exc)
-    except (urllib.error.URLError, OSError, ValueError, KeyError, AttributeError) as exc:
-        return "", "", str(exc)
-
-    try:
-        data = json.loads(_github_get(TAGS_API, timeout).decode("utf-8"))
-        tags = [str((item or {}).get("name") or "").strip()
-                for item in data if isinstance(data, list)]
-        tags = [t for t in tags if version_tuple(t) != (0, 0, 0)]
-        if not tags:
-            return "", "", err or "no version tag found"
-        return max(tags, key=version_tuple), RELEASE_PAGE_URL, None
-    except (urllib.error.URLError, OSError, ValueError, KeyError, AttributeError) as exc:
-        return "", "", "%s; tags failed: %s" % (err, exc)
 
 
 # ---- 后台任务启动器：UI 回调不得现场 Thread.start() ----
@@ -3135,10 +3065,9 @@ class BatchReplaceApp:
             try:
                 with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                     config = json.load(f)
-                    # 备份是安全底线：不进配置文件，每次启动一律强制开启，避免上次关闭后本次忘记开启
+                    # 备份是安全底线：不进配置文件也不进规则文件，每次启动一律强制开启，避免上次关闭后本次忘记开启
                     self.backup_var.set(True)
-                    self.backup_path.set(migrate_backup_path(
-                        config.get("backup_path", DEFAULT_BACKUP_DIR)))
+                    self.backup_path.set(config.get("backup_path", DEFAULT_BACKUP_DIR))
                     self.case_sensitive_var.set(config.get("case_sensitive", False))
             except Exception as e:
                 # 读失败不能让启动挂掉，也不能无声无息——只攒「键 + 参数」，
@@ -4966,7 +4895,6 @@ class BatchReplaceApp:
                 "conditions": conditions,
                 "case_sensitive": self.case_sensitive_var.get(),
                 "replace_filename": self.replace_filename_var.get(),
-                "backup_enabled": self.backup_var.get(),
                 "create_time": datetime.now().strftime(TS_FMT)
             }
         else:
@@ -4982,7 +4910,6 @@ class BatchReplaceApp:
                 "replace": replace_text,
                 "case_sensitive": self.case_sensitive_var.get(),
                 "replace_filename": self.replace_filename_var.get(),
-                "backup_enabled": self.backup_var.get(),
                 "create_time": datetime.now().strftime(TS_FMT)
             }
         filename = self.generate_rule_filename(rule_name_find, rule_name_replace)
@@ -5043,8 +4970,9 @@ class BatchReplaceApp:
             # 规则加载后复选框状态丢失、规则不完整。
             self.replace_filename_var.set(rule.get("replace_filename", False))
             self.toggle_replace_target()  # 让参数栏文案与新状态一致
-            self.backup_var.set(rule.get("backup_enabled", True))
-            # 规则里的备份开关会改掉状态栏显示的内容，同样要主动刷新一次
+            self.backup_var.set(True)
+            # 备份开关不随规则持久化，加载后一律开启；状态栏必须与开关同步，
+            # 不允许停留在上次手动关闭的状态
             self.update_status()
             self.log(self._t("lg_rule_loaded", path=file_path))
         except Exception as e:
@@ -7657,6 +7585,14 @@ class BatchReplaceApp:
                  fg=self.TXT).pack(pady=(10, 0))
         tk.Label(page, text=self._t("about_no_warranty"), bg=self.BG,
                  fg=self.TXT_DIM, wraplength=400, justify="center").pack(pady=(8, 0))
+
+        tk.Frame(page, bg=self.LINE, height=1).pack(fill="x", pady=(18, 0))
+        footer = tk.Frame(page, bg=self.HINT_BG, padx=12, pady=10)
+        footer.pack(fill="x")
+        tk.Label(footer, text=self._t("about_copyright") + "\n" +
+                 self._t("about_source", url=_REPO_ROOT[8:]),
+                 bg=self.HINT_BG, fg=self.TXT_DIM, justify="left",
+                 anchor="w").pack(fill="x")
 
         dlg.bind("<Escape>", lambda _e: dlg.destroy())
         dlg.focus_set()
