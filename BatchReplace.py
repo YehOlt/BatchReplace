@@ -7,14 +7,14 @@
 """
 
 # 版本信息（统一在此维护）
-VERSION = "2.0.3"
+VERSION = "2.0.4"
 
 # 打包完整性自检清单（`--selfcheck` 用）：exe 启动前逐个 import，漏带即报。
 # 清单必须覆盖源码里出现过的全部顶层 import 名——自检脚本
 # （_docs/BatchReplace_selftest.py，经 exe --selftest 执行）会用 AST 比对，
 # 新增 import 而忘了更新这里，源码版自检直接失败，不会等到冻结版才炸。
-# encodings 两项不在源码 import 里，但 .txt 分支按编码读写文件时要用，
-# PyInstaller 不会主动打包非 ASCII 编码，一并列入。
+# encodings 编码模块不在源码 import 里，但 .txt 分支按编码名读写文件时要用，
+# 列入自检，确保冻结版带齐。
 SELFCHECK_IMPORTS = (
     "PIL.Image", "PIL.ImageDraw", "PIL.ImageTk",
     "base64", "ctypes", "datetime", "docx", "hashlib", "json", "openpyxl", "os", "pathlib",
@@ -34,8 +34,9 @@ _CHECK_ICON_KEEPALIVE = []
 RELEASE_PAGE_URL = "https://github.com/YehOlt/BatchReplace/releases"
 
 # 更新检查入口：只维护上面那一个发布页地址，API / raw 全部从它推导。
-# 清单放在仓库根目录 update.json：主路走 API contents（国内可达），raw 做备胎；
-# 再降级 releases/latest、tags。不挂独立分支/标签，仓库的分支与标签页只留版本本身。
+# 清单放仓库根目录 update.json。取清单依次试 API contents → raw 直连 → 公共代理；
+# 国内 API 常被换证书、raw 常被 RST，两条官方路不一定同时可用，代理作退路。
+# 任一条拿到合法清单即用；全失败时逐条列出原因，不拿最后一条当结论。
 _REPO_ROOT = RELEASE_PAGE_URL.rsplit("/releases", 1)[0]
 README_URL = _REPO_ROOT + "/blob/main/README.md"
 _API_ROOT = _REPO_ROOT.replace("github.com/", "api.github.com/repos/")
@@ -44,6 +45,7 @@ TAGS_API = _API_ROOT + "/tags"
 UPDATE_MANIFEST = _REPO_ROOT.replace(
     "github.com/", "raw.githubusercontent.com/") + "/refs/heads/main/update.json"
 MANIFEST_API = _API_ROOT + "/contents/update.json?ref=main"
+UPDATE_MIRRORS = ("https://gh-proxy.com/", "https://ghproxy.net/")
 
 # 内容替换模式受理的扩展名，与 _engine_for 的分支一一对应（新增格式两处同改）。
 SUPPORTED_EXTS = (".docx", ".xlsx", ".txt")
@@ -56,7 +58,6 @@ TEXTS = {
     "add_folder": {"zh": "＋ 添加文件夹", "en": "+ Add Folder"},
     "remove": {"zh": "移除", "en": "Remove"},
     "clear": {"zh": "清空", "en": "Clear"},
-    "about": {"zh": "关于", "en": "About"},
     "start_search": {"zh": "开始搜索", "en": "Start Search"},
     "enable_backup": {"zh": "自动备份", "en": "Auto Backup"},
     "backup_path_label": {"zh": "备份路径", "en": "Backup Path"},
@@ -222,6 +223,9 @@ TEXTS = {
     "about_no_warranty": {"zh": "本程序不作任何担保。详情见 MIT 许可协议。",
                           "en": "This program comes with absolutely no warranty. "
                                 "See the MIT License (MIT) for details."},
+    "about_copyright": {"zh": "Copyright (c) 2026 YehOlt · MIT License",
+                        "en": "Copyright (c) 2026 YehOlt · MIT License"},
+    "about_source": {"zh": "源码与发布：{url}", "en": "Source & releases: {url}"},
     "about_readme": {"zh": "使用说明", "en": "Readme"},
     "check_update": {"zh": "检查更新", "en": "Check for Updates"},
     "t_update_found": {"zh": "发现新版本", "en": "New Version Available"},
@@ -231,8 +235,10 @@ TEXTS = {
                        "en": "No new version found (current: {cur})"},
     "lg_update_checking": {"zh": "检查更新：正在获取版本清单… {url}",
                            "en": "Checking for updates: fetching manifest… {url}"},
-    "lg_update_fail": {"zh": "检查更新失败：{e}｜主清单：{api}｜备用：{raw}",
-                       "en": "Update check failed: {e} | primary: {api} | fallback: {raw}"},
+    "lg_update_fail": {"zh": "检查更新失败：{e}",
+                       "en": "Update check failed: {e}"},
+    "lg_update_fail_detail": {"zh": "清单候选：{urls}",
+                              "en": "Manifest candidates: {urls}"},
     "m_update_found_short": {"zh": "发现新版本 {new}，当前版本 {cur}。",
                              "en": "New version {new} available (current: {cur})."},
     "l_update_choose": {"zh": "\n请选择处理方式：", "en": "\nChoose an action:"},
@@ -255,9 +261,6 @@ TEXTS = {
     "m_update_launch_fail": {"zh": "新版已下载并校验，但启动失败：{e}\n文件：{path}",
                              "en": "Update verified but failed to launch: {e}\nFile: {path}"},
     "lg_update_done": {"zh": "已启动新版本 {new}；旧版退出。", "en": "Launched version {new}; old version exits."},
-    "t_update_done": {"zh": "更新完成", "en": "Update complete"},
-    "m_update_done": {"zh": "新版 {new} 已下载并启动。\n\n新版文件已保存到同一目录，旧版文件保留不变。\n本窗口随后关闭，由新版接管。",
-                      "en": "Version {new} has been downloaded and launched.\n\nThe new exe is in the same folder; the old file is kept.\nThis window will close and hand over to the new version."},
     "m_theme_close_preview": {"zh": "请先关闭替换预览窗口，再切换主题。",
                               "en": "Close the preview window before switching themes."},
     # 语言切换按钮：中文态显示 English（提示切到英文），英文态显示 中文
@@ -647,7 +650,6 @@ TEXTS = {
                     "en": "Rollback complete: {ok} succeeded, {fail} failed\n\n"
                           "The replaced files were snapshotted in the backup "
                           "folder's rollback_ subfolder"},
-    "rb_missing_now": {"zh": "原文件已不存在，跳过", "en": "Original file no longer exists; skipped"},
     "lg_manifest_problem": {"zh": "有 {n} 个备份夹的记录文件损坏，已跳过",
                             "en": "{n} backup folder(s) had unreadable records and were skipped"},
     "lg_jump_fallback": {"zh": "跳转失败，使用降级方案: {e}",
@@ -782,7 +784,6 @@ import subprocess
 import tempfile
 import urllib.error
 import urllib.request
-import encodings.idna  # HTTPS 的 set_tunnel 会 encode('idna')，不静态 import 冻结版会缺
 import zipfile
 
 # 冻结版自检脚本会反复建窗又立刻销毁，启动静默检查的 pending 回调会在窗销毁后触发。
@@ -985,27 +986,14 @@ except ImportError:
     pass
 
 
-CONFIG_FILE = os.path.join(os.path.expanduser("~"), ".batch_replace_config.json")
-HISTORY_FILE = os.path.join(os.path.expanduser("~"), ".batch_replace_history.json")
-# 规则目录不随界面语言变：磁盘上的固定数据位置，跟着语言切换等于让老用户
-# 切一次就"丢"掉已保存的规则；目录名用英文，避免英文界面下留中文目录。
-RULES_DIR = os.path.join(os.path.expanduser("~"), "Documents", "BatchReplace_Rules")
-DEFAULT_BACKUP_DIR = os.path.join(os.path.expanduser("~"), "Documents", "BatchReplace_Backups")
-# v2.0.0 之前的默认备份目录（中文名）。老配置里存着它，不迁移会被写回并锁死。
-LEGACY_DEFAULT_BACKUP_DIR = os.path.join(os.path.expanduser("~"), "Documents", "批量替换备份")
+# 磁盘上的固定数据位置，不随界面语言变；软件生成的配置、历史、规则、备份
+# 统一收在 Documents\BatchReplace 下，文件名与层级保持原样。
+DATA_ROOT = os.path.join(os.path.expanduser("~"), "Documents", "BatchReplace")
+CONFIG_FILE = os.path.join(DATA_ROOT, ".batch_replace_config.json")
+HISTORY_FILE = os.path.join(DATA_ROOT, ".batch_replace_history.json")
+RULES_DIR = os.path.join(DATA_ROOT, "BatchReplace_Rules")
+DEFAULT_BACKUP_DIR = os.path.join(DATA_ROOT, "BatchReplace_Backups")
 MAX_HISTORY = 10  # 最大历史记录数
-
-
-def migrate_backup_path(saved):
-    """把配置里遗留的旧默认备份目录换成新的默认目录。
-
-    只替换恰好等于旧默认值的路径；比较前 normpath + normcase——tkinter
-    目录框返回正斜杠路径，与源码的反斜杠路径对不上就会漏掉一半情况。
-    """
-    if os.path.normcase(os.path.normpath(saved)) == \
-            os.path.normcase(os.path.normpath(LEGACY_DEFAULT_BACKUP_DIR)):
-        return DEFAULT_BACKUP_DIR
-    return saved
 
 
 # =====================================================================
@@ -1232,26 +1220,29 @@ def _hit_spans(match):
     return [(key, s, e) for s, e in _chain_spans(match)]
 
 
-def detect_condition_conflicts(matches):
-    """检测跨条件重叠，返回 [(一条命中, 与它重叠的另一条), ...]。
+def _conflict_pairs(matches, with_index=False):
+    """按容器分组求跨条件重叠对；with_index 时每条命中附原始下标 idx。
 
-    与执行前那次判断共用 plan_span_replacements，保证「搜索时提示的」与
-    「按钮按死 / 点了也拦」是同一套结论。
+    搜索提示、执行闸门、取消冲突行三处共用同一份区间口径与判定结果，
+    避免一处改了口径另一处没跟上、给出互相矛盾的结论。
     """
     # 同一条件的命中按构造互不重叠（_find_occurrences 只产不重叠区间），
     # 单条件批次不可能有冲突——大 txt 上万条命中时省掉每次勾选都 O(n²)。
     if len({m.get("cond_idx", 0) for m in matches}) < 2:
         return []
     by_container = {}
-    for m in matches:
+    for idx, m in enumerate(matches):
         for key, start, end in _hit_spans(m):
-            by_container.setdefault(key, []).append({
+            hit = {
                 "start": start, "end": end,
                 "cond_idx": m.get("cond_idx", 0),
                 "find_text": m.get("find_text", ""),
                 "replace_text": m.get("replace_text", ""),
                 "location": m.get("location", ""),
-            })
+            }
+            if with_index:
+                hit["idx"] = idx
+            by_container.setdefault(key, []).append(hit)
     conflicts = []
     for group in by_container.values():
         _, overlaps = plan_span_replacements(group)
@@ -1259,28 +1250,22 @@ def detect_condition_conflicts(matches):
     return conflicts
 
 
+def detect_condition_conflicts(matches):
+    """检测跨条件重叠，返回 [(一条命中, 与它重叠的另一条), ...]。"""
+    return _conflict_pairs(matches)
+
+
 def conflicting_match_indices(matches):
     """返回互相重叠的命中在 matches 列表中的下标（冲突双方都算）。
 
-    与 detect_condition_conflicts 共用同一套区间判定，保证「取消这些行」
-    和「闸门判定为冲突」结论一致：取消后不会再有残留冲突。只做只读计算，
+    与 detect_condition_conflicts 共用同一套判定，保证「取消这些行」和
+    「闸门判定为冲突」结论一致：取消后不会再有残留冲突。只做只读计算，
     不修改任何命中，也不替用户决定保留哪一条。
     """
-    if len({m.get("cond_idx", 0) for m in matches}) < 2:
-        return set()
-    by_container = {}
-    for idx, m in enumerate(matches):
-        for key, start, end in _hit_spans(m):
-            by_container.setdefault(key, []).append({
-                "start": start, "end": end, "idx": idx,
-                "cond_idx": m.get("cond_idx", 0),
-            })
     result = set()
-    for group in by_container.values():
-        _, overlaps = plan_span_replacements(group)
-        for hit, rival in overlaps:
-            result.add(hit["idx"])
-            result.add(rival["idx"])
+    for hit, rival in _conflict_pairs(matches, with_index=True):
+        result.add(hit["idx"])
+        result.add(rival["idx"])
     return result
 
 
@@ -1660,6 +1645,11 @@ def _run_is_protected(run_el):
     return any(run_el.find(qn(tag)) is not None for tag in PROTECTED_RUN_TAGS)
 
 
+def _overlapping_runs(records, start, end):
+    """与区间 [start, end) 有交集的 run 记录；提取与替换共用同一判定。"""
+    return [r for r in records if not (r["end"] <= start or r["start"] >= end)]
+
+
 def _paragraph_run_records(para):
     """把段落拆成 run 记录：每个 run 的 w:t 元素及其在整段文本中的偏移区间。
 
@@ -2002,13 +1992,14 @@ def extract_word_matches(file_path, find_text, case_sensitive):
             # 自己的文本搜的，它数得到被跳过的那些，两边序号必须一致。
             occurrence += 1
             end = pos + len(target)
-            hit_runs = [r for r in records if not (r["end"] <= pos or r["start"] >= end)]
+            hit_runs = _overlapping_runs(records, pos, end)
             if any(r["protected"] for r in hit_runs):
                 skipped.append(T("ex_run_protected", loc=location))
             else:
-                first_run_idx = next(
-                    (i for i, r in enumerate(records, 1)
-                     if not (r["end"] <= pos or r["start"] >= end)), 0)
+                first_run_idx = 0
+                if hit_runs:
+                    first_run_idx = next(
+                        i for i, r in enumerate(records, 1) if r is hit_runs[0])
                 match = dict(idx)
                 match.update({
                     "type": kind,
@@ -2114,7 +2105,7 @@ def replace_word_multi(file_path, matches, case_sensitive):
             if start >= end or end > len(full):
                 skipped.append((location, T("sk_invalid_span")))
                 continue
-            hit_runs = [r for r in records if not (r["end"] <= start or r["start"] >= end)]
+            hit_runs = _overlapping_runs(records, start, end)
             if any(r["protected"] for r in hit_runs):
                 skipped.append((location, T("sk_run_protected")))
                 continue
@@ -2579,13 +2570,12 @@ class _ZScrollbar(tk.Canvas):
 
 # ---- 更新检查与一键升级（公开仓库预留路径）----
 def version_tuple(text):
-    """从 vX.Y.Z / 文件名里取三段数字，取不到按 (0, 0, 0) 处理。"""
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", str(text))
-    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
-
-
-def exe_version(path):
-    return version_tuple(os.path.basename(str(path)))
+    """解析 1~4 段版本号并补足到四段；识别不了按 (0, 0, 0, 0) 处理。"""
+    m = re.search(r"(\d+(?:\.\d+){2,3})", str(text))
+    if not m:
+        return (0, 0, 0, 0)
+    parts = tuple(int(x) for x in m.group(1).split("."))
+    return parts + (0,) * (4 - len(parts))
 
 
 def compare_versions(a, b):
@@ -2606,14 +2596,14 @@ def validate_update_manifest(m):
     """字段校验；非法抛 ValueError。"""
     if not isinstance(m, dict):
         raise ValueError("清单必须是 JSON 对象")
-    if version_tuple(m.get("version")) == (0, 0, 0):
+    if version_tuple(m.get("version")) == (0, 0, 0, 0):
         raise ValueError("清单 version 非法")
     exe = m.get("exe")
     if not isinstance(exe, str) or not exe.lower().endswith(".exe"):
         raise ValueError("清单 exe 必须以 .exe 结尾")
     if re.search(r"[\\/]", exe) or ".." in exe:
         raise ValueError("清单 exe 不得含路径分隔或 ..")
-    if not re.search(r"[_-]v?(\d+\.\d+\.\d+)", exe, re.I):
+    if not re.search(r"[_-]v?(\d+(?:\.\d+){2,3})", exe, re.I):
         raise ValueError("清单 exe 文件名必须含可解析版本号")
     sha = m.get("sha256")
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha):
@@ -2627,98 +2617,166 @@ def validate_update_manifest(m):
     return m
 
 
-def _github_get(url, timeout=8, limit=None):
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "BatchReplace/%s" % VERSION})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read(limit) if limit else resp.read()
+def _is_frozen_exe():
+    """是否运行在打包 exe 里。Nuitka 的 sys.frozen 为 False，不能用它判断；
+    sys.argv[0] 在 PyInstaller/Nuitka 下都是用户运行的 .exe，源码下是 .py。"""
+    return os.path.splitext(sys.argv[0])[1].lower() == ".exe"
+
+
+def _exe_dir():
+    """新版 exe 的落点目录（用户运行 exe 所在目录）。
+
+    Nuitka onefile 的 sys.frozen 为 False、sys.executable 指向临时解压的
+    python.exe、模块 __file__ 指向临时目录里不存在的源码——三者都不能当落点。
+    sys.argv[0] 在 PyInstaller 与 Nuitka 下都指向用户实际运行的 exe，为准。
+    """
+    return os.path.dirname(os.path.abspath(sys.argv[0]))
+
+
+def manifest_urls(base=None):
+    """清单候选：API → raw 直连 → 代理拼 raw。显式 base 时只打该地址。"""
+    if base:
+        return [base]
+    return [MANIFEST_API, UPDATE_MANIFEST] + [
+        m + UPDATE_MANIFEST for m in UPDATE_MIRRORS]
+
+
+def update_urls(manifest):
+    """下载候选：清单直链在前，公共代理按序兜底，清单地址本身不改。"""
+    url = manifest.get("url") or ""
+    if not url:
+        return []
+    return [url] + [m + url for m in UPDATE_MIRRORS]
+
+
+def is_tls_error(text):
+    """证书类失败：链上签发者不被本机信任，换通道能绕开，值得单独报。"""
+    low = str(text).lower()
+    return "certificate" in low and ("ssl" in low or "verify" in low)
+
+
+def manifest_draft(m):
+    """占位清单只提示未发布，不进入下载流程。"""
+    return bool(m.get("draft")) or \
+        str(m.get("sha256", "")).lower() == "0" * 64 or \
+        m.get("size") in (0, None)
 
 
 def fetch_update_manifest(url=None, timeout=8):
-    """取清单 → 字段校验。返回 (清单, 错误说明)。
+    """按候选顺序取清单，先到先用。返回 (清单, 错误说明)。
 
-    默认先走 API contents（国内可达），失败再退 raw；显式传入 url 时只打该地址。
-    API 的 base64 envelope 与裸清单都能认——按有没有 version 字段区分。
-    两条都失败时错误信息去重合并——通常两边报的是同一个网络故障。
+    api contents 返回 base64 信封，raw/代理返回原文；逐条试，任一条拿到
+    合法清单即可。全部失败时汇总每条原因，不再只报最后一条。
     """
-    targets = [url] if url else [MANIFEST_API, UPDATE_MANIFEST]
+    targets = manifest_urls(url)
     errors = []
     for target in targets:
         cap = UPDATE_MAX_MANIFEST * (2 if target == MANIFEST_API else 1)
         try:
-            raw = _github_get(target, timeout, cap + 1)
+            req = urllib.request.Request(
+                target, headers={"User-Agent": "BatchReplace/%s" % VERSION})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read(cap + 1)
             if len(raw) > cap:
                 raise ValueError("清单异常大")
             m = json.loads(raw.decode("utf-8"))
             if isinstance(m, dict) and "version" not in m and "content" in m:
-                m = json.loads(base64.b64decode(m["content"]))
+                m = json.loads(base64.b64decode(m["content"]).decode("utf-8"))
             validate_update_manifest(m)
             return m, None
         except Exception as exc:
-            errors.append(str(exc))
+            errors.append("%s: %s" % (
+                urllib.parse.urlsplit(target).hostname or target, exc))
     return None, "；".join(dict.fromkeys(errors))
 
 
 def download_verified_exe(manifest, dest_dir, on_progress=None, timeout=30):
-    """下载到 dest_dir 的 .part 文件，边下边验魔数/大小，收尾验 SHA-256；
-    通过后 os.replace 到清单指定的文件名。返回 (最终路径, 错误说明)。"""
+    """下载到 .part，边下边验魔数/大小，收尾验 SHA-256 后改回正式名。
+
+    一条地址失败就换下一条候选；全都不成时优先报证书类错误，否则逐条
+    列出各通道原因，不拿最后一条当结论。
+    """
     name = manifest["exe"]
     expected_sha = manifest["sha256"].lower()
     expected_size = manifest.get("size")
     part = os.path.join(dest_dir, name + ".part")
     final = os.path.join(dest_dir, name)
-    url = manifest.get("url") or ""
-    if not url:
+    urls = update_urls(manifest)
+    if not urls:
         return None, "清单缺少下载地址"
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    if host not in _LOOPBACK_HOSTS and not url.startswith("https://"):
-        return None, "下载地址必须是 https"
-    hasher = hashlib.sha256()
-    state = {"n": 0, "head": b"", "err": None}
+    for url in urls:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+        if host not in _LOOPBACK_HOSTS and not url.startswith("https://"):
+            return None, "下载地址必须是 https"
 
-    def fail(reason):
-        if state["err"] is None:
-            state["err"] = reason
+    def attempt(url):
+        hasher = hashlib.sha256()
+        state = {"n": 0, "head": b"", "err": None}
+
+        def fail(reason):
+            if state["err"] is None:
+                state["err"] = reason
+
+        try:
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "BatchReplace/%s" % VERSION})
+            with urllib.request.urlopen(req, timeout=timeout) as resp, open(part, "wb") as out:
+                while True:
+                    block = resp.read(256 * 1024)
+                    if not block:
+                        break
+                    if state["err"]:
+                        break
+                    if len(state["head"]) < 2:
+                        state["head"] = (state["head"] + block[:2])[:2]
+                        if state["head"] != b"MZ":
+                            fail("下载内容不是 exe（缺少 MZ 魔数）")
+                            break
+                    state["n"] += len(block)
+                    if state["n"] > UPDATE_MAX_EXE:
+                        fail("文件超过大小上限")
+                        break
+                    out.write(block)
+                    hasher.update(block)
+                    if on_progress:
+                        on_progress(state["n"], expected_size or -1)
+            if state["err"]:
+                return state["err"]
+            if expected_size is not None and state["n"] != expected_size:
+                return "大小与清单不符（收到 %d，清单 %s）" % (state["n"], expected_size)
+            if hasher.hexdigest() != expected_sha:
+                return "SHA-256 校验不符"
+            os.replace(part, final)
+            return None
+        except Exception as exc:
+            return str(exc)
+        finally:
+            if os.path.exists(part):
+                try:
+                    os.remove(part)
+                except OSError:
+                    pass
 
     try:
         os.makedirs(dest_dir, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "BatchReplace/%s" % VERSION})
-        with urllib.request.urlopen(req, timeout=timeout) as resp, open(part, "wb") as out:
-            while True:
-                block = resp.read(256 * 1024)
-                if not block:
-                    break
-                if state["err"]:
-                    break
-                if len(state["head"]) < 2:
-                    state["head"] = (state["head"] + block[:2])[:2]
-                    if state["head"] != b"MZ":
-                        fail("下载内容不是 exe（缺少 MZ 魔数）")
-                        break
-                state["n"] += len(block)
-                if state["n"] > UPDATE_MAX_EXE:
-                    fail("文件超过大小上限")
-                    break
-                out.write(block)
-                hasher.update(block)
-                if on_progress:
-                    on_progress(state["n"], expected_size or -1)
-        if state["err"]:
-            return None, state["err"]
-        if expected_size is not None and state["n"] != expected_size:
-            return None, "大小与清单不符（收到 %d，清单 %s）" % (state["n"], expected_size)
-        if hasher.hexdigest() != expected_sha:
-            return None, "SHA-256 校验不符"
-        os.replace(part, final)
-        return final, None
-    except Exception as exc:
+    except OSError as exc:
         return None, str(exc)
-    finally:
-        if os.path.exists(part):
-            try:
-                os.remove(part)
-            except OSError:
-                pass
+    errors = []
+    for url in urls:
+        err = attempt(url)
+        if not err:
+            return final, None
+        errors.append(err)
+    tls = [e for e in errors if is_tls_error(e)]
+    if tls:
+        return None, tls[0]
+    if len(errors) == 1:
+        return None, errors[0]
+    lines = ["已试 %d 条通道，都没拿到安装包：" % len(errors)]
+    for i, (url, err) in enumerate(zip(urls, errors), 1):
+        lines.append("%d. %s：%s" % (
+            i, urllib.parse.urlsplit(url).hostname or url, err))
+    return None, "\n".join(lines)
 
 
 def launch_verified_exe(path):
@@ -2740,8 +2798,7 @@ def run_one_click_update(manifest_url=None, log=print, dry_run=False, current=VE
     if compare_versions(latest, current) <= 0:
         return "当前已是最新版 v%s。" % current
     log("发现新版本 %s（当前 v%s），开始下载…" % (latest, current))
-    exe_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
-    path, err = download_verified_exe(m, exe_dir)
+    path, err = download_verified_exe(m, _exe_dir())
     if err:
         return "失败：%s" % err
     log("下载完成并通过 SHA-256 校验：%s" % path)
@@ -2751,62 +2808,6 @@ def run_one_click_update(manifest_url=None, log=print, dry_run=False, current=VE
     if not ok:
         return "失败：新版已下载并校验，但启动失败：%s（文件：%s）" % (err, path)
     return "已启动新版本 %s；新版文件已下载到同一目录。" % latest
-
-
-def silent_update_target(tag, url, err, current=VERSION):
-    """静默落点：有新版返回发布页，其余返回空串（不弹窗、不打开）。"""
-    if err or not tag or compare_versions(tag, current) <= 0:
-        return ""
-    return url or RELEASE_PAGE_URL
-
-
-def fetch_latest_release(timeout=8):
-    """取最新版本号与链接，返回 (tag, url, err)。
-
-    优先读更新清单（API contents 主路、raw 备胎）；失败则降级
-    releases/latest，再读 tags，兼容只有 tag 的仓库。
-    """
-    for manifest in (MANIFEST_API, UPDATE_MANIFEST):
-        try:
-            payload = _github_get(manifest, timeout).decode("utf-8")
-            if manifest == MANIFEST_API:
-                envelope = json.loads(payload)
-                info = json.loads(base64.b64decode(envelope["content"]).decode("utf-8"))
-            else:
-                info = json.loads(payload)
-            tag = str((info or {}).get("version") or "").strip()
-            page = str((info or {}).get("page") or RELEASE_PAGE_URL).strip()
-            if tag and version_tuple(tag) != (0, 0, 0):
-                return tag, page, None
-        except (urllib.error.URLError, OSError, ValueError, KeyError,
-                AttributeError, TypeError):
-            continue
-    err = ""
-    try:
-        data = json.loads(_github_get(UPDATE_API, timeout).decode("utf-8"))
-        tag = str((data or {}).get("tag_name") or "").strip()
-        if tag and version_tuple(tag) != (0, 0, 0):
-            url = str((data or {}).get("html_url") or RELEASE_PAGE_URL).strip()
-            return tag, url, None
-        err = "release page returned no version"
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            err = "no published release"
-        else:
-            return "", "", str(exc)
-    except (urllib.error.URLError, OSError, ValueError, KeyError, AttributeError) as exc:
-        return "", "", str(exc)
-
-    try:
-        data = json.loads(_github_get(TAGS_API, timeout).decode("utf-8"))
-        tags = [str((item or {}).get("name") or "").strip()
-                for item in data if isinstance(data, list)]
-        tags = [t for t in tags if version_tuple(t) != (0, 0, 0)]
-        if not tags:
-            return "", "", err or "no version tag found"
-        return max(tags, key=version_tuple), RELEASE_PAGE_URL, None
-    except (urllib.error.URLError, OSError, ValueError, KeyError, AttributeError) as exc:
-        return "", "", "%s; tags failed: %s" % (err, exc)
 
 
 # ---- 后台任务启动器：UI 回调不得现场 Thread.start() ----
@@ -2866,6 +2867,195 @@ def start_bg(target, args=(), kwargs=None):
     handle = _BGTaskHandle()
     _BG_Q.put((handle.wrap(target, args, kwargs or {}), (), {}))
     return handle
+
+
+# ---- 最低支持版本闸 ----
+# 策略由 update.json 的 min_supported_version 下发，0.0.0.0 表示全开。
+# 断网取不到清单就放行，联网比对到低版本才拦截；不做本地策略缓存。
+_POLICY_VER_RE = re.compile(r"^\d+(?:\.\d+){2,3}$")
+GATE_FETCH_TIMEOUT = 3.0
+GATE_REASON_DEFAULT = "本工具机制已变更：当前版本已停止使用，请更新后再运行。"
+POLICY_ENV = "BR_MIN_SV"
+POLICY_REASON_ENV = "BR_MIN_SV_REASON"
+
+
+def _gate_log(text):
+    """版本闸诊断日志；失败静默，不影响主流程。"""
+    try:
+        path = os.path.join(tempfile.gettempdir(), "batchreplace_gate.log")
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("%s  %s\n" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), text))
+    except OSError:
+        pass
+
+
+def fetch_policy(timeout=GATE_FETCH_TIMEOUT):
+    """同步取清单里的策略，总时长不超过 timeout。返回 (策略, 失败说明)。"""
+    box = queue.Queue()
+
+    def work():
+        try:
+            box.put(fetch_update_manifest())
+        except Exception as exc:
+            box.put((None, str(exc)))
+
+    th = _ORIGINAL_THREAD(target=work, daemon=True)
+    th.start()
+    th.join(timeout)
+    if th.is_alive():
+        return None, "超时"
+    try:
+        manifest, err = box.get_nowait()
+    except queue.Empty:
+        return None, "无结果"
+    if err or not isinstance(manifest, dict):
+        return None, err or "清单不可用"
+    val = str(manifest.get("min_supported_version") or "").strip()
+    if not _POLICY_VER_RE.match(val):
+        return None, "清单未提供 min_supported_version"
+    return {"min_supported_version": val,
+            "block_reason": str(manifest.get("block_reason") or "").strip()}, ""
+
+
+def load_policy():
+    """生效策略：调试值 → 远端 → 断网全开。返回 (策略, 来源)。"""
+    override = os.environ.get(POLICY_ENV, "").strip()
+    if _POLICY_VER_RE.match(override):
+        return {"min_supported_version": override,
+                "block_reason": os.environ.get(POLICY_REASON_ENV, "")}, "调试"
+    remote, _note = fetch_policy()
+    if remote:
+        return remote, "远端"
+    return {"min_supported_version": "0.0.0.0", "block_reason": ""}, "断网放行"
+
+
+def gate_dialog(root, min_sv, reason):
+    """拦截页：只剩更新与退出。返回 True 表示新版已启动，不表示放行。"""
+    done = {"relaunch": False}
+    dlg = tk.Toplevel(root)
+    dlg.title("BatchReplace v%s" % VERSION)
+    dlg.resizable(False, False)
+    font = ("Microsoft YaHei", 10)
+
+    def close(relaunch):
+        done["relaunch"] = relaunch
+        dlg.destroy()
+
+    body = tk.Frame(dlg, padx=20, pady=16)
+    body.pack(fill="both", expand=True)
+    tk.Label(body, text="本版本已停止使用", anchor="w",
+             font=(font[0], 12, "bold")).pack(fill="x")
+    tk.Label(body, anchor="w", justify="left", wraplength=420, font=font,
+             text="当前版本 v%s。请更新到 v%s 或更高版本后继续。"
+                  % (VERSION, min_sv)).pack(fill="x", pady=(8, 8))
+    tk.Label(body, anchor="w", justify="left", wraplength=420, font=font,
+             text=reason or GATE_REASON_DEFAULT).pack(fill="x", pady=(0, 10))
+
+    status = tk.StringVar(value="")
+    row = tk.Frame(body)
+    row.pack(side="bottom", fill="x", pady=(12, 0))
+    btn_update = tk.Button(row, text="立即更新", width=12, default="active")
+    btn_update.pack(side="left")
+    btn_manual = tk.Button(row, text="手动下载", width=10)
+    btn_manual.pack(side="left", padx=8)
+    tk.Button(row, text="退出", width=8,
+              command=lambda: close(False)).pack(side="left")
+    tk.Label(body, anchor="w", justify="left", wraplength=420,
+             font=font, textvariable=status).pack(side="bottom", fill="x")
+
+    def fit():
+        dlg.update_idletasks()
+        w = max(460, dlg.winfo_reqwidth())
+        h = min(dlg.winfo_reqheight(), dlg.winfo_screenheight() - 80)
+        sw, sh = dlg.winfo_screenwidth(), dlg.winfo_screenheight()
+        dlg.geometry("%dx%d+%d+%d" % (w, h, (sw - w) // 2, max(0, (sh - h) // 3)))
+
+    def set_status(text):
+        status.set(text)
+        fit()
+
+    def on_manual():
+        url = RELEASE_PAGE_URL
+        try:
+            dlg.clipboard_clear()
+            dlg.clipboard_append(url)
+            set_status("下载地址已复制：\n" + url)
+        except Exception:
+            set_status("下载地址：" + url)
+        _gate_log("[版本闸] 已提供手动下载地址。")
+
+    def on_update():
+        btn_update.configure(state="disabled")
+        btn_manual.configure(state="disabled")
+        set_status("正在获取版本清单…")
+        box = queue.Queue()
+
+        def work():
+            m, err = fetch_update_manifest()
+            if err or not m:
+                box.put((None, err or "清单不可用", ""))
+                return
+            if manifest_draft(m):
+                box.put((None, "发布清单尚未指向可用文件", ""))
+                return
+            path, err2 = download_verified_exe(m, _exe_dir())
+            box.put((path, err2, m.get("version") or ""))
+
+        start_bg(work)
+
+        def poll():
+            try:
+                path, err, ver = box.get_nowait()
+            except queue.Empty:
+                dlg.after(120, poll)
+                return
+            if not path:
+                btn_update.configure(state="normal")
+                btn_manual.configure(state="normal")
+                set_status("下载失败：%s\n可改用「手动下载」。" % err)
+                _gate_log("[版本闸] 下载失败：%s" % err)
+                return
+            ok, err2 = launch_verified_exe(path)
+            if not ok:
+                btn_update.configure(state="normal")
+                btn_manual.configure(state="normal")
+                set_status("新版启动失败：%s\n可直接运行：\n%s" % (err2, path))
+                _gate_log("[版本闸] 新版启动失败：%s" % err2)
+                return
+            _gate_log("[版本闸] 已启动 v%s，旧版退出。" % ver)
+            close(True)
+
+        dlg.after(120, poll)
+
+    btn_update.configure(command=on_update)
+    btn_manual.configure(command=on_manual)
+    dlg.protocol("WM_DELETE_WINDOW", lambda: close(False))
+    dlg.bind("<Escape>", lambda _e: close(False))
+    fit()
+    dlg.grab_set()
+    dlg.lift()
+    dlg.focus_force()
+    dlg.wait_window()
+    return done["relaunch"]
+
+
+def version_gate(root):
+    """启动前判定。True 继续进主界面；False 表示已退出或已换新版。
+
+    拦截页返回值是「新版是否接手」，与「是否放行」是两件事，不能转手给
+    main()：否则点完「立即更新」，旧进程会紧接着把主界面拉起来。
+    """
+    policy, source = load_policy()
+    min_sv = policy["min_supported_version"]
+    block = version_tuple(VERSION) < version_tuple(min_sv)
+    _gate_log("[版本闸] v%s | 门槛 %s | 来源 %s | %s"
+              % (VERSION, min_sv, source, "拦截" if block else "放行"))
+    if not block:
+        return True
+    relaunched = gate_dialog(root, min_sv, policy["block_reason"])
+    _gate_log("[版本闸] 拦截页关闭：%s"
+              % ("已换新版" if relaunched else "用户未更新"))
+    return False
 
 
 class BatchReplaceApp:
@@ -2948,8 +3138,9 @@ class BatchReplaceApp:
         self.setup_ui()
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
         self._ui_pump_id = self.root.after(40, self._pump_ui_queue)
-        # 静默检查只给冻结版：源码版跑测试 / 调试时不会无故联网弹窗。
-        if getattr(sys, "frozen", False) and not SKIP_STARTUP_UPDATE:
+        # 静默检查只给打包 exe：源码版跑测试 / 调试时不会无故联网弹窗。
+        # 用 argv[0] 后缀判断——Nuitka 的 sys.frozen 恒为 False，旧判断会漏掉正式版。
+        if _is_frozen_exe() and not SKIP_STARTUP_UPDATE:
             self.root.after(600, self.silent_check_update)
 
         # 缺库时 .docx 会落入"无匹配"分支，与"真的没有匹配"无法区分（exe 版
@@ -3135,10 +3326,9 @@ class BatchReplaceApp:
             try:
                 with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                     config = json.load(f)
-                    # 备份是安全底线：不进配置文件，每次启动一律强制开启，避免上次关闭后本次忘记开启
+                    # 备份是安全底线：不进配置文件也不进规则文件，每次启动一律强制开启，避免上次关闭后本次忘记开启
                     self.backup_var.set(True)
-                    self.backup_path.set(migrate_backup_path(
-                        config.get("backup_path", DEFAULT_BACKUP_DIR)))
+                    self.backup_path.set(config.get("backup_path", DEFAULT_BACKUP_DIR))
                     self.case_sensitive_var.set(config.get("case_sensitive", False))
             except Exception as e:
                 # 读失败不能让启动挂掉，也不能无声无息——只攒「键 + 参数」，
@@ -4966,7 +5156,6 @@ class BatchReplaceApp:
                 "conditions": conditions,
                 "case_sensitive": self.case_sensitive_var.get(),
                 "replace_filename": self.replace_filename_var.get(),
-                "backup_enabled": self.backup_var.get(),
                 "create_time": datetime.now().strftime(TS_FMT)
             }
         else:
@@ -4982,7 +5171,6 @@ class BatchReplaceApp:
                 "replace": replace_text,
                 "case_sensitive": self.case_sensitive_var.get(),
                 "replace_filename": self.replace_filename_var.get(),
-                "backup_enabled": self.backup_var.get(),
                 "create_time": datetime.now().strftime(TS_FMT)
             }
         filename = self.generate_rule_filename(rule_name_find, rule_name_replace)
@@ -5043,8 +5231,9 @@ class BatchReplaceApp:
             # 规则加载后复选框状态丢失、规则不完整。
             self.replace_filename_var.set(rule.get("replace_filename", False))
             self.toggle_replace_target()  # 让参数栏文案与新状态一致
-            self.backup_var.set(rule.get("backup_enabled", True))
-            # 规则里的备份开关会改掉状态栏显示的内容，同样要主动刷新一次
+            self.backup_var.set(True)
+            # 备份开关不随规则持久化，加载后一律开启；状态栏必须与开关同步，
+            # 不允许停留在上次手动关闭的状态
             self.update_status()
             self.log(self._t("lg_rule_loaded", path=file_path))
         except Exception as e:
@@ -7584,7 +7773,9 @@ class BatchReplaceApp:
                 self.root.after(100, poll)
                 return
             if err:
-                self.log(self._t("lg_update_fail", e=err, api=MANIFEST_API, raw=UPDATE_MANIFEST), quiet=silent)
+                self.log(self._t("lg_update_fail", e=err), quiet=silent)
+                self.log(self._t("lg_update_fail_detail",
+                                 urls="；".join(manifest_urls())), quiet=silent)
                 return
             latest = manifest["version"]
             if compare_versions(latest, VERSION) <= 0:
@@ -7604,10 +7795,7 @@ class BatchReplaceApp:
                 self.root.after(0, lambda: self.log(
                     self._t("lg_update_progress", done=done, total=total)))
             box.put(download_verified_exe(
-                manifest,
-                os.path.dirname(os.path.abspath(sys.executable
-                                                if getattr(sys, "frozen", False) else __file__)),
-                on_progress=progress))
+                manifest, _exe_dir(), on_progress=progress))
 
         start_bg(worker)
 
@@ -7657,6 +7845,14 @@ class BatchReplaceApp:
                  fg=self.TXT).pack(pady=(10, 0))
         tk.Label(page, text=self._t("about_no_warranty"), bg=self.BG,
                  fg=self.TXT_DIM, wraplength=400, justify="center").pack(pady=(8, 0))
+
+        tk.Frame(page, bg=self.LINE, height=1).pack(fill="x", pady=(18, 0))
+        footer = tk.Frame(page, bg=self.HINT_BG, padx=12, pady=10)
+        footer.pack(fill="x")
+        tk.Label(footer, text=self._t("about_copyright") + "\n" +
+                 self._t("about_source", url=_REPO_ROOT[8:]),
+                 bg=self.HINT_BG, fg=self.TXT_DIM, justify="left",
+                 anchor="w").pack(fill="x")
 
         dlg.bind("<Escape>", lambda _e: dlg.destroy())
         dlg.focus_set()
@@ -7774,6 +7970,11 @@ def main():
     # 窗口显示之后画，任务栏按钮会先以空白图标出现、随后才刷新。
     _app_icon_path()
     root = tk.Tk()
+    # 版本闸先于主界面：低版本只留更新入口，不进主界面。
+    # 拦截页返回 False（含已换新版）时不放行，旧进程到此为止。
+    if not version_gate(root):
+        root.destroy()
+        return
     # 先隐藏：任务栏样式在窗口首次可见之前就位，Shell 不必事后重建按钮。
     root.withdraw()
     BatchReplaceApp(root, defer_show=True)

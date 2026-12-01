@@ -28,3 +28,6 @@ _pytest_run.log
 
 # 单测本地中间产物与未发布的下一版草稿，均不进仓库
 tests/_local/
+
+# 打包要点只留本地，不进 git
+BatchReplace_打包要点.md

@@ -1,17 +1,16 @@
-# BatchReplace 打包与测试依赖（不进 exe，仅本机开发用）
-# 安装：venv_build\Scripts\python -m pip install -r requirements-dev.txt
+# BatchReplace 开发工具依赖（不进 exe）—— 不钉版本，装出来就是最新版
+# 生成：2026-12-08 22:38 · 由 _docs\check_build.py --sync-req 写出，不手改
+# 安装：python -m pip install --upgrade -r requirements-dev.txt
+# 确需钉住某版时在这里写明原因，不要只写版本号
 
-pyinstaller==6.22.3
-pyinstaller-hooks-contrib==2026.8
-altgraph==0.17.5
-pefile==2024.8.26
-pywin32-ctypes==0.2.3
-packaging==26.3
-
-pytest==9.1.1
-pytest-rerunfailures==16.7
-iniconfig==2.3.1
-pluggy==1.6.0
-Pygments==2.21.0
-colorama==0.4.6
-pyflakes==4.0.3
+nuitka
+zstandard
+pefile
+packaging
+pytest
+pytest-rerunfailures
+iniconfig
+pluggy
+Pygments
+colorama
+pyflakes
