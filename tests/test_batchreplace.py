@@ -842,13 +842,14 @@ def test_save_then_load_rule_roundtrip(tk_root, tmp_path, monkeypatch):
     app.replace_entry.insert(0, "银行")
     app.case_sensitive_var.set(True)
     app.replace_filename_var.set(True)
-    app.backup_var.set(False)
+    app.backup_var.set(False)   # 备份开关属于当前会话，不应写进规则
     app.save_rule()
 
     saved = list(rules_dir.glob("*.json"))
     assert len(saved) == 1, "规则文件未写出"
     payload = json.loads(saved[0].read_text(encoding="utf-8"))
     assert payload["replace_filename"] is True
+    assert "backup_enabled" not in payload, "规则文件不应保存备份开关"
 
     # 改乱状态后加载，看是否逐项还原
     app.find_entry.delete(0, tk.END)
@@ -862,7 +863,7 @@ def test_save_then_load_rule_roundtrip(tk_root, tmp_path, monkeypatch):
     assert app.replace_entry.get() == "银行"
     assert app.case_sensitive_var.get() is True
     assert app.replace_filename_var.get() is True, "P0-5：replace_filename 没有被加载回来"
-    assert app.backup_var.get() is False
+    assert app.backup_var.get() is True, "加载规则后备份必须回到默认开启"
 
 
 # ---------- P1-6：新文件名不靠解析显示串 ----------
@@ -2054,7 +2055,7 @@ def test_toggle_backup_rollback_also_refreshes(tk_root, monkeypatch):
 
 
 def test_load_rule_refreshes_status_bar(tk_root, tmp_path, monkeypatch):
-    """加载规则会改掉备份开关，状态栏必须跟着走。"""
+    """旧规则即使带 backup_enabled:false 也要忽略，备份回到开启并刷新状态栏。"""
     rule = tmp_path / "r.json"
     rule.write_text(json.dumps({"find": "a", "replace": "b", "case_sensitive": True,
                                 "replace_filename": False, "backup_enabled": False}),
@@ -2068,8 +2069,28 @@ def test_load_rule_refreshes_status_bar(tk_root, tmp_path, monkeypatch):
 
     app.load_rule()
 
-    assert app.backup_var.get() is False, "规则里的备份开关未生效"
-    assert refreshed == [False], "加载规则后状态栏未刷新"
+    assert app.backup_var.get() is True, "旧规则里的备份开关应被忽略"
+    assert refreshed == [True], "加载规则后状态栏未刷新"
+
+
+def test_load_rule_status_label_never_stays_backup_off(tk_root, tmp_path, monkeypatch):
+    """加载规则后状态栏文字必须直接显示备份开启，不允许停留在关闭。"""
+    rule = tmp_path / "r.json"
+    rule.write_text(json.dumps({"find": "a", "replace": "b"}), encoding="utf-8")
+    app = _make_replace_app(tk_root, tmp_path)
+    app.status_label = tk.Label(tk_root)
+    app._total_matches = 0
+    app.backup_var.set(False)
+    app.update_status()
+    assert "备份关闭" in app.status_label.cget("text")
+
+    monkeypatch.setattr(core.filedialog, "askopenfilename", lambda *a, **k: str(rule))
+    monkeypatch.setattr(core.messagebox, "showinfo", lambda *a, **k: None)
+    monkeypatch.setattr(core.messagebox, "showerror", lambda *a, **k: None)
+    app.load_rule()
+
+    assert app.backup_var.get() is True
+    assert "备份开启" in app.status_label.cget("text"), "状态栏停在过期备份状态"
 
 
 def _tree_with_rows(master, tmp_path, counts):
@@ -2899,9 +2920,9 @@ def test_texts_placeholders_agree_between_languages():
 
 def test_t_reads_module_level_language():
     """T() 读的是模块级语言，不是某个实例的状态——纯函数区也要出文案。"""
-    assert core.T("about") == core.TEXTS["about"]["zh"]
+    assert core.T("about_title") == core.TEXTS["about_title"]["zh"]
     core.CURRENT_LANG = "en"
-    assert core.T("about") == core.TEXTS["about"]["en"]
+    assert core.T("about_title") == core.TEXTS["about_title"]["en"]
 
 
 def test_t_falls_back_to_zh_then_to_key():
@@ -3278,41 +3299,19 @@ def test_detect_default_lang_follows_system_ui_language(monkeypatch):
         "取不到系统语言时要给一个受支持的答案，而不是崩"
 
 
-def test_migrate_backup_path_replaces_legacy_chinese_default():
-    """旧配置里的中文默认备份目录，要迁移成新的英文默认目录。
-
-    这个值会被关窗时的保存动作原样写回配置文件，不迁移就等于永久锁死——
-    界面上看着像"改名没生效"。
-
-    正斜杠与反斜杠两种写法都得认：tkinter 的目录选择框返回的是正斜杠路径，
-    而源码拼出来的是反斜杠路径，不归一化就会漏掉一半。
-    """
-    legacy = core.LEGACY_DEFAULT_BACKUP_DIR
-    assert core.migrate_backup_path(legacy) == core.DEFAULT_BACKUP_DIR
-    assert core.migrate_backup_path(legacy.replace("\\", "/")) == core.DEFAULT_BACKUP_DIR
-
-    custom = "D:/我自己的备份目录"
-    assert core.migrate_backup_path(custom) == custom, "用户自选的路径不许动"
-    assert core.migrate_backup_path(core.DEFAULT_BACKUP_DIR) == core.DEFAULT_BACKUP_DIR
-
-
-def test_load_config_migrates_legacy_backup_path(tk_root, monkeypatch, tmp_path):
-    """端到端：配置里存着旧的中文默认值，启动后界面显示新英文路径。"""
-    cfg = tmp_path / "config.json"
-    cfg.write_text(json.dumps({
-        "backup_path": core.LEGACY_DEFAULT_BACKUP_DIR.replace("\\", "/"),
-        "case_sensitive": False,
-        "lang": "zh",
-    }, ensure_ascii=False), encoding="utf-8")
-    monkeypatch.setattr(core, "CONFIG_FILE", str(cfg))
-    monkeypatch.setattr(core, "RULES_DIR", str(tmp_path / "rules"))
-    app = _bare_app()
-    app.startup_notes = []
-
-    app.load_config()
-
-    assert app.backup_path.get() == core.DEFAULT_BACKUP_DIR, \
-        "老配置里的中文默认目录必须迁到新默认目录"
+def test_data_dirs_are_grouped_under_documents():
+    """配置、历史、规则、备份统一收进 Documents\\BatchReplace，名字与层级保持原样。"""
+    documents = os.path.join(os.path.expanduser("~"), "Documents")
+    root = os.path.join(documents, "BatchReplace")
+    assert os.path.normpath(core.DATA_ROOT) == os.path.normpath(root)
+    assert os.path.normpath(core.CONFIG_FILE) == \
+        os.path.normpath(os.path.join(root, ".batch_replace_config.json"))
+    assert os.path.normpath(core.HISTORY_FILE) == \
+        os.path.normpath(os.path.join(root, ".batch_replace_history.json"))
+    assert os.path.normpath(core.RULES_DIR) == \
+        os.path.normpath(os.path.join(root, "BatchReplace_Rules"))
+    assert os.path.normpath(core.DEFAULT_BACKUP_DIR) == \
+        os.path.normpath(os.path.join(root, "BatchReplace_Backups"))
 
 
 def test_startup_follows_system_theme_and_lang(tk_root, monkeypatch, tmp_path):
@@ -3383,12 +3382,11 @@ def test_load_config_never_creates_custom_backup_dir(tk_root, monkeypatch, tmp_p
 
 
 # 有意保留的中文串：
-# - 字体名，以及旧版默认备份目录的名字——迁移老配置时必须认得这个原文。
+# - 字体名。
 # - 一键更新模块的校验/下载日志与错误提示：这些提示写死中文
 #   （对外只经 log() 输出，不进可切换语言的界面控件）。
 _ALLOWED_CHINESE_LITERALS = {
     "微软雅黑",
-    "批量替换备份",
     "检查更新：正在获取版本清单…",
     "已启动新版本 %s；新版文件已下载到同一目录。",
     "清单必须是 JSON 对象",
@@ -4351,84 +4349,6 @@ def test_compare_versions_three_branches():
     assert core.compare_versions("2.0.0", "v2.0.0") == 0
 
 
-def test_silent_update_target_only_new_version():
-    assert core.silent_update_target("v2.0.1", "url", "", "2.0.0") == "url"
-    assert core.silent_update_target("v2.0.1", "", "", "2.0.0") == core.RELEASE_PAGE_URL
-    assert core.silent_update_target("v2.0.0", "url", "", "2.0.0") == ""
-    assert core.silent_update_target("v1.9.9", "url", "", "2.0.0") == ""
-    assert core.silent_update_target("v2.0.1", "url", "network error", "2.0.0") == ""
-    assert core.silent_update_target("", "url", "", "2.0.0") == ""
-
-
-def test_fetch_latest_release_prefers_release(monkeypatch):
-    payload = (b'{"tag_name":"v2.0.1","html_url":"https://example.test/release"}')
-    monkeypatch.setattr(core, "_github_get", lambda url, timeout=8: payload)
-    assert core.fetch_latest_release() == (
-        "v2.0.1", "https://example.test/release", None)
-
-
-def test_fetch_latest_release_falls_back_to_tags(monkeypatch):
-    import urllib.error
-    err = urllib.error.HTTPError(core.UPDATE_API, 404, "Not Found", None, None)
-
-    def fake_get(url, timeout=8):
-        if url in (core.MANIFEST_API, core.UPDATE_MANIFEST):
-            raise OSError("manifest unavailable")
-        if url == core.UPDATE_API:
-            raise err
-        return b'[{"name":"v1.9.9"},{"name":"v2.0.2"},{"name":"v2.0.1"}]'
-
-    monkeypatch.setattr(core, "_github_get", fake_get)
-    assert core.fetch_latest_release() == (
-        "v2.0.2", core.RELEASE_PAGE_URL, None)
-
-
-def test_fetch_latest_release_reports_error(monkeypatch):
-    def fake_get(url, timeout=8):
-        raise OSError("offline")
-
-    monkeypatch.setattr(core, "_github_get", fake_get)
-    tag, url, err = core.fetch_latest_release()
-    assert tag == "" and url == "" and "offline" in err
-
-
-def test_fetch_latest_release_reads_manifest_via_api(monkeypatch):
-    """API contents 主路：base64 envelope 解出清单，只读 version/page。"""
-    import base64
-    import json
-    info = {"version": "v2.0.1", "page": "https://example.test/tag/v2.0.1",
-            "pub_date": "2026-11-24T11:10:00Z"}
-    envelope = json.dumps({"content": base64.b64encode(
-        json.dumps(info).encode("utf-8")).decode("ascii")}).encode("utf-8")
-    seen = []
-
-    def fake_get(url, timeout=8):
-        seen.append(url)
-        return envelope
-
-    monkeypatch.setattr(core, "_github_get", fake_get)
-    assert core.fetch_latest_release() == (
-        "v2.0.1", "https://example.test/tag/v2.0.1", None)
-    assert seen == [core.MANIFEST_API]
-
-
-def test_fetch_latest_release_api_falls_back_to_raw(monkeypatch):
-    """API 读不到时退 raw，清单即使带 asset 字段也不再解析。"""
-    seen = []
-
-    def fake_get(url, timeout=8):
-        seen.append(url)
-        if url == core.MANIFEST_API:
-            raise OSError("api blocked")
-        return (b'{"version":"v2.0.1","page":"https://example.test/tag/v2.0.1",'
-                b'"asset":"https://example.test/exe","sha256":"' + b"b" * 64 + b'"}')
-
-    monkeypatch.setattr(core, "_github_get", fake_get)
-    assert core.fetch_latest_release() == (
-        "v2.0.1", "https://example.test/tag/v2.0.1", None)
-    assert seen == [core.MANIFEST_API, core.UPDATE_MANIFEST]
-
-
 def _manifest_bytes(**over):
     import json
     m = {"version": "v9.9.9", "exe": "BatchReplace_v9.9.9.exe",
@@ -4595,6 +4515,8 @@ def test_ask_update_choice_builds_real_dialog(monkeypatch, tk_root):
         dlg = _find_toplevel(tk_root, app._t("t_update_found"))
         assert dlg is not None, "三选一窗没建出来"
         seen["size"] = (dlg.winfo_reqwidth(), dlg.winfo_reqheight())
+        assert _find_text_button(dlg, app._t("b_update_page")) is not None, \
+            "没找到「发布页」按钮"
         btn = _find_text_button(dlg, app._t("b_update_skip"))
         assert btn is not None, "没找到「暂不更新」按钮"
         btn.invoke()

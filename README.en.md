@@ -1,6 +1,6 @@
 # BatchReplace
 
-[![Release v2.0.3](https://img.shields.io/badge/Release-v2.0.3-217346)](https://github.com/YehOlt/BatchReplace/releases)
+[![Release v2.0.4](https://img.shields.io/badge/Release-v2.0.4-217346)](https://github.com/YehOlt/BatchReplace/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-217346)](https://github.com/YehOlt/BatchReplace/blob/main/LICENSE)
 ![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)
 ![DOCX XLSX TXT](https://img.shields.io/badge/Format-DOCX%20%2F%20XLSX%20%2F%20TXT-217346?logo=microsoftexcel&logoColor=white)
@@ -13,7 +13,7 @@ Process **multiple files** in one run and stack **several replacement rules** at
 
 A Windows desktop tool (tkinter GUI). The whole program is a single file, `BatchReplace.py` — copy it anywhere and run it, or freeze it into a standalone exe that needs no Python installation. Free and open source (MIT).
 
-**Current version: v2.0.3**
+**Current version: v2.0.4**
 
 ---
 
@@ -87,7 +87,7 @@ A Windows desktop tool (tkinter GUI). The whole program is a single file, `Batch
 
 ## Using the exe
 
-Download `BatchReplace_v2.0.3.exe` from [Releases](../../releases) and double-click it — no Python installation needed.
+Download `BatchReplace_v2.0.4.exe` from [Releases](../../releases) and double-click it — no Python installation needed.
 
 The build is not code-signed, so Windows may warn about an "unknown publisher" on first launch; choose **Run anyway**.
 
@@ -133,7 +133,7 @@ pip install pytest
 pytest
 ```
 
-**258 unit tests**, importing `BatchReplace.py` itself (logic and UI live in the same file), so what is under test is exactly the code that ships. They cover the spots that have broken repeatedly in the past: replaced numbers must not turn into strings, backups must never overwrite an existing name, formula cells must never be rewritten, matching and replacing in both case modes, and whether widget texts plus engine-layer output stay in sync after a language switch.
+**266 unit tests**, importing `BatchReplace.py` itself (logic and UI live in the same file), so what is under test is exactly the code that ships. They cover the spots that have broken repeatedly in the past: replaced numbers must not turn into strings, backups must never overwrite an existing name, formula cells must never be rewritten, matching and replacing in both case modes, and whether widget texts plus engine-layer output stay in sync after a language switch.
 
 ## Common names
 

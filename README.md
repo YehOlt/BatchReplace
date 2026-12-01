@@ -1,6 +1,6 @@
 # BatchReplace
 
-[![Release v2.0.3](https://img.shields.io/badge/Release-v2.0.3-217346)](https://github.com/YehOlt/BatchReplace/releases)
+[![Release v2.0.4](https://img.shields.io/badge/Release-v2.0.4-217346)](https://github.com/YehOlt/BatchReplace/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-217346)](https://github.com/YehOlt/BatchReplace/blob/main/LICENSE)
 ![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)
 ![DOCX XLSX TXT](https://img.shields.io/badge/Format-DOCX%20%2F%20XLSX%20%2F%20TXT-217346?logo=microsoftexcel&logoColor=white)
@@ -13,7 +13,7 @@
 
 Windows 桌面工具（tkinter 图形界面），源码为单文件 `BatchReplace.py`，拷到任何地方都能直接运行，也可打包成不依赖 Python 的独立 exe。开源免费（MIT 许可）。
 
-**当前版本：v2.0.3**
+**当前版本：v2.0.4**
 
 ---
 
@@ -37,7 +37,7 @@ Windows 桌面工具（tkinter 图形界面），源码为单文件 `BatchReplac
 
 ## 安装
 
-请到发布页面下载对应的安装包：**[Release 页面](https://github.com/YehOlt/BatchReplace/releases)**，在最新版本下方展开 **Assets**，下载 `BatchReplace_v2.0.3.exe`，双击运行即可，无需安装 Python。
+请到发布页面下载对应的安装包：**[Release 页面](https://github.com/YehOlt/BatchReplace/releases)**，在最新版本下方展开 **Assets**，下载 `BatchReplace_v2.0.4.exe`，双击运行即可，无需安装 Python。
 
 首次运行 Windows 可能提示「未知发布者」，选择「仍要运行」。
 
@@ -93,7 +93,7 @@ Windows 桌面工具（tkinter 图形界面），源码为单文件 `BatchReplac
 
 ## 使用 exe
 
-按开头【下载】一节下载 `BatchReplace_v2.0.3.exe`，双击运行即可，无需安装 Python。
+按开头【下载】一节下载 `BatchReplace_v2.0.4.exe`，双击运行即可，无需安装 Python。
 
 打包产物未做代码签名，首次运行 Windows 可能提示「未知发布者」，选择「仍要运行」即可。
 
@@ -139,7 +139,7 @@ pip install pytest
 pytest
 ```
 
-单元测试共 **258 项**，直接导入 `BatchReplace.py` 本体（逻辑与界面同处一个文件），测的就是最终打包出去的同一份代码，覆盖历史上反复出问题的点：替换后数字类型不能变成字符串、备份不得覆盖同名文件、公式单元格不得被改写、大小写两种模式的匹配与替换、以及双语界面切换后控件文案与引擎层输出是否同步等。
+单元测试共 **266 项**，直接导入 `BatchReplace.py` 本体（逻辑与界面同处一个文件），测的就是最终打包出去的同一份代码，覆盖历史上反复出问题的点：替换后数字类型不能变成字符串、备份不得覆盖同名文件、公式单元格不得被改写、大小写两种模式的匹配与替换、以及双语界面切换后控件文案与引擎层输出是否同步等。
 
 ## 常见叫法
 
